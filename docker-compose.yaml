@@ -5,7 +5,7 @@ services:
       MYSQL_ROOT_PASSWORD: root
       MYSQL_DATABASE: aisas
       MYSQL_USER: aisas_user
-      MYSQL_PASSWORD: ChangeMe123!
+      MYSQL_PASSWORD: aisas
     ports:
       - "3306:3306"
     volumes:
