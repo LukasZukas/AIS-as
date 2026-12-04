@@ -1,0 +1,33 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/modules/:moduleId/students/:studentId"
+  method: PUT
+  headers:
+    Content-Type: application/json
+    Accept: text/plain
+  pathVariables:
+    moduleId: "3008501"
+    studentId: "3008501"
+  body:
+    type: json
+    content: |-
+      {
+        "firstName": "string",
+        "lastName": "string",
+        "email": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "0",
+        "firstName": "string",
+        "lastName": "string",
+        "email": "string"
+      }
+order: 1000

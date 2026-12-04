@@ -1,0 +1,5 @@
+$kind: collection
+name: AISas.Api | v1
+description: ""
+variables:
+  baseUrl: http://localhost:5201

@@ -1,0 +1,25 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/modules/:moduleId/students/:studentId"
+  method: GET
+  headers:
+    Accept: text/plain
+  pathVariables:
+    moduleId: "3008501"
+    studentId: "3008501"
+response:
+  statusCode: 404
+  statusText: Not Found
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "string",
+        "title": "string",
+        "status": "0",
+        "detail": "string",
+        "instance": "string"
+      }
+order: 2000

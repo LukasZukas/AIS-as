@@ -7,7 +7,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 var cs = builder.Configuration.GetConnectionString("Default");
 builder.Services.AddDbContext<AppDbContext>(o =>
-    o.UseMySql(cs, new MySqlServerVersion(new Version(8, 4, 0))));
+    o.UseMySql(cs, ServerVersion.AutoDetect(cs)));
 
 builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi

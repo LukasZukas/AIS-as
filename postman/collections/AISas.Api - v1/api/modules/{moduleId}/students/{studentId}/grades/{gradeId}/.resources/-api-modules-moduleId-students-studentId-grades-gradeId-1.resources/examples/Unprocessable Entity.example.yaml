@@ -1,0 +1,35 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/modules/:moduleId/students/:studentId/grades/:gradeId"
+  method: PUT
+  headers:
+    Content-Type: application/json
+    Accept: text/plain
+  pathVariables:
+    moduleId: "3008501"
+    studentId: "3008501"
+    gradeId: "3008501"
+  body:
+    type: json
+    content: |-
+      {
+        "value": "-5501",
+        "date": "1955-07-18T17:25:12.823Z",
+        "comment": "string"
+      }
+response:
+  statusCode: 422
+  statusText: Unprocessable Entity (WebDAV) (RFC 4918)
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "string",
+        "title": "string",
+        "status": "0",
+        "detail": "string",
+        "instance": "string"
+      }
+order: 4000

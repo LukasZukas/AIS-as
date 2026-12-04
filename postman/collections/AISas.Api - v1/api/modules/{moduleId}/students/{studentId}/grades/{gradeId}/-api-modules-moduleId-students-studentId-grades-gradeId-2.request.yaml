@@ -1,0 +1,20 @@
+$kind: http-request
+name: /api/modules/:moduleId/students/:studentId/grades/:gradeId
+url: "{{baseUrl}}/api/modules/:moduleId/students/:studentId/grades/:gradeId"
+method: DELETE
+headers:
+  Accept: text/plain
+pathVariables:
+  moduleId: "{{moduleId}}"
+  studentId: "{{studentId}}"
+  gradeId: "{{gradeId}}"
+settings: {}
+examples: ./.resources/-api-modules-moduleId-students-studentId-grades-gradeId-2.resources/examples
+order: 3000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 204 No Content", function () {
+        pm.response.to.have.status(204);
+      });
+    language: text/javascript

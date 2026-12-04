@@ -1,0 +1,34 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/modules/:moduleId/students/:studentId"
+  method: PUT
+  headers:
+    Content-Type: application/json
+    Accept: text/plain
+  pathVariables:
+    moduleId: "3008501"
+    studentId: "3008501"
+  body:
+    type: json
+    content: |-
+      {
+        "firstName": "string",
+        "lastName": "string",
+        "email": "string"
+      }
+response:
+  statusCode: 404
+  statusText: Not Found
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "string",
+        "title": "string",
+        "status": "0",
+        "detail": "string",
+        "instance": "string"
+      }
+order: 3000

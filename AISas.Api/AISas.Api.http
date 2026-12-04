@@ -4,3 +4,15 @@ GET {{AISas.Api_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+### Filter modules
+GET {{AISas.Api_HostAddress}}/api/modules?name=programming&credits=6&pageSize=5
+
+### Filter a module's students
+GET {{AISas.Api_HostAddress}}/api/modules/1/students?lastName=Kazlauskas
+
+### Filter a student's grades
+GET {{AISas.Api_HostAddress}}/api/modules/1/students/1/grades?value=9&dateFrom=2026-11-01&dateTo=2026-11-30
+
+### Invalid date interval
+GET {{AISas.Api_HostAddress}}/api/modules/1/students/1/grades?dateFrom=2026-12-01&dateTo=2026-11-01

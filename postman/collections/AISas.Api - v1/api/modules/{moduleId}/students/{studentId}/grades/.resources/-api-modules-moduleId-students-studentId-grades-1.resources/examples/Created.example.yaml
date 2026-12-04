@@ -1,0 +1,35 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/modules/:moduleId/students/:studentId/grades"
+  method: POST
+  headers:
+    Content-Type: application/json
+    Accept: text/plain
+  pathVariables:
+    moduleId: "3008501"
+    studentId: "3008501"
+  body:
+    type: json
+    content: |-
+      {
+        "value": "-5501",
+        "date": "1955-07-18T17:25:12.823Z",
+        "comment": "string"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "-0",
+        "value": "-113",
+        "date": "2005-03-26T16:49:21.534Z",
+        "comment": "string",
+        "moduleId": "-86",
+        "studentId": "-431537"
+      }
+order: 1000

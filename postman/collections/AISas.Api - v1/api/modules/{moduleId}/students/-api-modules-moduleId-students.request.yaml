@@ -1,0 +1,37 @@
+$kind: http-request
+name: /api/modules/:moduleId/students
+url: "{{baseUrl}}/api/modules/:moduleId/students"
+method: GET
+headers:
+  Accept: text/plain
+pathVariables:
+  moduleId: '{{moduleId}}'
+settings: {}
+examples: ./.resources/-api-modules-moduleId-students.resources/examples
+order: 2000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200", function () {
+        pm.response.to.have.status(200);
+      });
+      
+      pm.test("Response is JSON", function () {
+        pm.response.to.be.json;
+      });
+      
+      pm.test("Response contains array of students", function () {
+        var jsonData = pm.response.json();
+        pm.expect(Array.isArray(jsonData)).to.be.true;
+      });
+      
+      pm.test("Each student contains expected fields", function () {
+        var jsonData = pm.response.json();
+        if (jsonData.length > 0) {
+          pm.expect(jsonData[0]).to.have.property("id");
+          pm.expect(jsonData[0]).to.have.property("firstName");
+          pm.expect(jsonData[0]).to.have.property("lastName");
+          pm.expect(jsonData[0]).to.have.property("email");
+        }
+      });
+    language: text/javascript
