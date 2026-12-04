@@ -1,0 +1,34 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/modules/:moduleId"
+  method: PUT
+  headers:
+    Content-Type: application/json
+    Accept: text/plain
+  pathVariables:
+    moduleId: "3008501"
+  body:
+    type: json
+    content: |-
+      {
+        "name": "string",
+        "code": "string",
+        "description": "string",
+        "credits": "-0"
+      }
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "string",
+        "title": "string",
+        "status": "0",
+        "detail": "string",
+        "instance": "string"
+      }
+order: 4000

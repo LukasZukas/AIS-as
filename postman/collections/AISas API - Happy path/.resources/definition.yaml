@@ -1,0 +1,7 @@
+$kind: collection
+description: ""
+variables:
+  baseUrl: http://localhost:5201
+  moduleId: ""
+  studentId: ""
+  gradeId: ""

@@ -1,0 +1,32 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/modules"
+  method: POST
+  headers:
+    Content-Type: application/json
+    Accept: text/plain
+  body:
+    type: json
+    content: |-
+      {
+        "name": "string",
+        "code": "string",
+        "description": "string",
+        "credits": "-0"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "5147427",
+        "name": "string",
+        "code": "string",
+        "description": "string",
+        "credits": "-6175325244"
+      }
+order: 1000

@@ -1,0 +1,12 @@
+$kind: http-request
+name: /api/modules/:moduleId/students/:studentId
+url: "{{baseUrl}}/api/modules/:moduleId/students/:studentId"
+method: GET
+headers:
+  Accept: text/plain
+pathVariables:
+  moduleId: '{{moduleId}}'
+  studentId: '{{studentId}}'
+settings: {}
+examples: ./.resources/-api-modules-moduleId-students-studentId.resources/examples
+order: 2000

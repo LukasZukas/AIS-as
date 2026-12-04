@@ -1,0 +1,32 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/modules"
+  method: POST
+  headers:
+    Content-Type: application/json
+    Accept: text/plain
+  body:
+    type: json
+    content: |-
+      {
+        "name": "string",
+        "code": "string",
+        "description": "string",
+        "credits": "-0"
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "string",
+        "title": "string",
+        "status": "0",
+        "detail": "string",
+        "instance": "string"
+      }
+order: 2000

@@ -1,0 +1,37 @@
+$kind: http-request
+name: /api/modules/:moduleId/students/:studentId/grades
+url: "{{baseUrl}}/api/modules/:moduleId/students/:studentId/grades"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: text/plain
+pathVariables:
+  moduleId: "{{moduleId}}"
+  studentId: "{{studentId}}"
+body:
+  type: json
+  content: |-
+    {
+      "value": 9,
+      "date": "{{$isoTimestamp}}",
+      "comment": "Great exam"
+    }
+settings: {}
+examples: ./.resources/-api-modules-moduleId-students-studentId-grades-1.resources/examples
+order: 3000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 201", function () {
+        pm.response.to.have.status(201);
+      });
+
+      pm.test("Response is JSON", function () {
+        pm.response.to.be.json;
+      });
+
+      pm.test("Response contains id field", function () {
+        var jsonData = pm.response.json();
+        pm.expect(jsonData).to.have.property("id");
+      });
+    language: text/javascript

@@ -1,0 +1,18 @@
+$kind: http-request
+name: /api/modules/:moduleId
+url: "{{baseUrl}}/api/modules/:moduleId"
+method: DELETE
+headers:
+  Accept: text/plain
+pathVariables:
+  moduleId: '{{moduleId}}'
+settings: {}
+examples: ./.resources/-api-modules-moduleId-2.resources/examples
+order: 4000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 204 No Content", function () {
+        pm.response.to.have.status(204);
+      });
+    language: text/javascript

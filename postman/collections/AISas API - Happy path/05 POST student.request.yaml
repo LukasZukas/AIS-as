@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/modules/{{moduleId}}/students"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "firstName": "Ada",
+      "lastName": "Lovelace",
+      "email": "ada{{$randomInt}}@example.com"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201", () => pm.response.to.have.status(201));
+      if (pm.response.code === 201) {
+        pm.collectionVariables.set("studentId", pm.response.json().id);
+      }
+      pm.test("studentId was saved", () => pm.expect(pm.collectionVariables.get("studentId")).to.be.ok);
+    language: text/javascript
+order: 5000

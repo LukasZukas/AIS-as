@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/modules/{{moduleId}}/students/{{studentId}}/grades/{{gradeId}}"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "value": 10,
+      "date": "{{$isoTimestamp}}",
+      "comment": "Updated"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test("Status is 200", () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 12000
