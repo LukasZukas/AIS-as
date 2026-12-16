@@ -324,5 +324,5 @@ Pakeitus `VITE_API_URL`, svetainę reikia surinkti iš naujo (reikšmė įrašom
   atvejais) iš [AISas.Api/OpenApi/examples.json](AISas.Api/OpenApi/examples.json), sudėti
   [OpenApiDocumentation.cs](AISas.Api/OpenApi/OpenApiDocumentation.cs). Mašininis formatas: `/openapi/v1.json`
   ir `/openapi/v1.yaml`. Puslapyje mygtuku „Test“ galima siųsti užklausas su prisijungimo žetonu.
-- **Naudotojo sąsajos projektas:** [docs/ui/README.md](docs/ui/README.md) – ekranų wireframe'ai ir juos atitinkančios
-  realizacijos iškarpos.
+- **Naudotojo sąsajos projektas:** [docs/ui/](docs/ui/) – prisijungimo, modulių sąrašo ir vaiko pažymių
+  suvestinės wireframe'ai (PNG ir SVG).
