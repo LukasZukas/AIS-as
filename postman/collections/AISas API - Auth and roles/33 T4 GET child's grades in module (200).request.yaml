@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/modules/{{cs101Id}}/students/{{childId}}/grades"
+method: GET
+headers:
+  Authorization: Bearer {{parentToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200", () => pm.response.to.have.status(200));
+      if (pm.response.code < 300) pm.collectionVariables.set("gradeId", pm.response.json().items[0].id);
+    language: text/javascript
+order: 33000

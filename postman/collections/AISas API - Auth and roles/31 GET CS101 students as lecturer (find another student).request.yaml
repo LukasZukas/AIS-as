@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/modules/{{cs101Id}}/students?pageSize=50"
+method: GET
+headers:
+  Authorization: Bearer {{lecturerToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200", () => pm.response.to.have.status(200));
+      const other = pm.response.json().items.find(s => s.id != pm.collectionVariables.get("childId") && s.firstName !== "Emilija");
+      pm.collectionVariables.set("otherStudentId", other.id);
+    language: text/javascript
+order: 31000

@@ -2,6 +2,7 @@ $kind: http-request
 url: "{{baseUrl}}/api/modules/{{moduleId}}/students/{{studentId}}/grades/{{gradeId}}"
 method: PUT
 headers:
+  Authorization: Bearer {{accessToken}}
   Content-Type: application/json
 body:
   type: json

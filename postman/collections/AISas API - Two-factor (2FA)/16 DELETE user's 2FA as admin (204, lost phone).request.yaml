@@ -1,0 +1,11 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users/{{userId}}/two-factor"
+method: DELETE
+headers:
+  Authorization: Bearer {{adminToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 204", () => pm.response.to.have.status(204));
+    language: text/javascript
+order: 16000

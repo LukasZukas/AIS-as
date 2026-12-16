@@ -1,0 +1,14 @@
+# .NET build output
+bin/
+obj/
+
+# Frontend
+node_modules/
+frontend/dist/
+*.local
+
+# Editors / OS
+.vs/
+.idea/
+*.user
+.DS_Store

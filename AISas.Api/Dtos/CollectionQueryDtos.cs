@@ -38,6 +38,10 @@ public sealed record ModuleFilter
 
     [Range(1, 60)]
     public int? Credits { get; init; }
+
+    /// <summary>Only modules this student is enrolled in (e.g. a parent's child).</summary>
+    [Range(1, int.MaxValue)]
+    public int? StudentId { get; init; }
 }
 
 /// <summary>Optional filters for a module's student list.</summary>

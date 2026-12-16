@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/auth/me"
+method: GET
+headers:
+  Authorization: Bearer {{parentToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200", () => pm.response.to.have.status(200));
+      if (pm.response.code < 300) pm.collectionVariables.set("parentId", pm.response.json().id);
+      const jonas = pm.response.json().children.find(c => c.firstName === "Jonas");
+      pm.collectionVariables.set("childId", jonas.id);
+      pm.test("Parent has two children", () => pm.expect(pm.response.json().children.length).to.eql(2));
+    language: text/javascript
+order: 26000

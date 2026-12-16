@@ -1,0 +1,4913 @@
+# AISas API specifikacija (OpenAPI 3.1). Peržiūrai: https://editor.swagger.io (File → Import file).
+openapi: 3.1.1
+info:
+  title: AISas API
+  version: 1.0.0
+  description: |-
+    Studijų modulių, studentų ir pažymių valdymo sistemos REST API. Hierarchija: **modulis → studentas → pažymys**.
+
+    **Autentifikacija.** `Authorization: Bearer <prieigos žetonas>` antraštė. Prieigos žetonas (JWT, HS256) galioja 15 min.; jame yra naudotojo ID (`sub`), rolė (`role`), el. paštas ir sesijos ID (`sid`). Atnaujinimo žetonas galioja 7 d. ir keičiamas per `POST /api/auth/refresh`.
+
+    **Rolės.** `Admin` – viskas; `Lecturer` – savo moduliai, jų studentai ir pažymiai; `Parent` – tik savo vaikų duomenų peržiūra.
+
+    **Puslapiavimas.** Sąrašai priima `page` (nuo 1) ir `pageSize` (1–100) ir grąžina `items`, `page`, `pageSize`, `totalCount`, `totalPages`.
+
+    **Hipermedija.** Kiekvienas resursas turi `links` masyvą (`rel`, `href`, `method`). Nuorodos rodomos tik tiems veiksmams, kuriuos kviečiantis naudotojas gali atlikti.
+
+    **Klaidos.** Grąžinamos `application/problem+json` formatu (RFC 9457): `type`, `title`, `status`, `detail`, validacijos klaidoms – `errors`.
+
+    Pavyzdžiai gauti iš tikrų užklausų į API su demonstraciniais duomenimis; ilgi žetonai sutrumpinti (`…`).
+servers:
+- url: https://aisas-api-lukzuk1.azurewebsites.net
+  description: Azure
+- url: http://localhost:5201
+  description: Lokali aplinka
+paths:
+  /health:
+    get:
+      tags:
+      - Sistema
+      summary: Serverio būsena
+      description: |-
+        **Kas gali kviesti:** Visi.
+
+        Naudojama talpinimo platformos sveikatos patikrai.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `ok` | `GET /health` | neprisijungęs | `200` Serveris veikia |
+      security: []
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Serveris veikia.'
+  /api/auth/register:
+    post:
+      tags:
+      - Autentifikacija
+      summary: Registracija
+      description: |-
+        **Kas gali kviesti:** Neprisijungęs naudotojas.
+
+        Sukuria paskyrą su tėvo (Parent) role. Kitas roles priskiria tik administratorius.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `created` | `POST /api/auth/register` | neprisijungęs | `201` Naujas naudotojas užregistruojamas su tėvo role |
+        | `duplicate` | `POST /api/auth/register` | neprisijungęs | `409` El. paštas jau naudojamas |
+        | `invalid` | `POST /api/auth/register` | neprisijungęs | `400` Neteisingas el. paštas ir per trumpas slaptažodis |
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            examples:
+              created:
+                summary: Naujas naudotojas užregistruojamas su tėvo role → 201
+                value:
+                  email: ona.naujiene@example.test
+                  password: Slaptazodis123!
+              duplicate:
+                summary: El. paštas jau naudojamas → 409
+                value:
+                  email: ona.naujiene@example.test
+                  password: Slaptazodis123!
+              invalid:
+                summary: Neteisingas el. paštas ir per trumpas slaptažodis → 400
+                value:
+                  email: ne-pastas
+                  password: '123'
+        required: true
+      responses:
+        '201':
+          description: 'Resursas sukurtas (antraštėje `Location` – jo adresas). Pvz.: Naujas naudotojas užregistruojamas su tėvo role.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+              examples:
+                created:
+                  summary: Naujas naudotojas užregistruojamas su tėvo role
+                  value:
+                    id: 12
+                    email: ona.naujiene@example.test
+                    role: Parent
+                    createdAt: '2026-12-16T15:43:08.6734344Z'
+                    twoFactorEnabled: false
+                    children: []
+          headers:
+            Location:
+              description: Sukurto resurso adresas.
+              schema:
+                type: string
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Neteisingas el. paštas ir per trumpas slaptažodis.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                invalid:
+                  summary: Neteisingas el. paštas ir per trumpas slaptažodis
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Email:
+                      - The Email field is not a valid e-mail address.
+                      Password:
+                      - The field Password must be a string or array type with a minimum length of '8'.
+                    traceId: 00-c2d2384a0004ca0a8eb7456dd6c73225-4b3451263a4825fb-00
+        '409':
+          description: 'Konfliktas su esamais duomenimis. Pvz.: El. paštas jau naudojamas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                duplicate:
+                  summary: El. paštas jau naudojamas
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.10
+                    title: E-mail already registered
+                    status: 409
+                    detail: An account with this e-mail already exists.
+                    traceId: 00-eb7fe3decb798493c1ea8a4c7c0b0980-2396b376ced15335-00
+        '429':
+          description: Per daug užklausų. Prisijungimo metodams leidžiama 20 užklausų per minutę iš vieno IP; po 5 neteisingų 2FA kodų paskyra
+            užrakinama 5 min. Antraštė `Retry-After` nurodo, po kiek sekundžių bandyti vėl.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+          headers:
+            Retry-After:
+              description: Po kiek sekundžių galima bandyti vėl.
+              schema:
+                type: integer
+  /api/auth/login:
+    post:
+      tags:
+      - Autentifikacija
+      summary: Prisijungimas
+      description: |-
+        **Kas gali kviesti:** Neprisijungęs naudotojas.
+
+        Grąžina prieigos (15 min.) ir atnaujinimo (7 d.) žetonus. Jei naudotojas įjungęs 2FA, grąžinamas `202` su tarpiniu žetonu, kurį reikia pateikti kartu su kodu į `POST /api/auth/login/2fa`.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `ok` | `POST /api/auth/login` | neprisijungęs | `200` Sėkmingas prisijungimas (2FA neįjungta) |
+        | `wrong-password` | `POST /api/auth/login` | neprisijungęs | `401` Neteisingas el. paštas arba slaptažodis |
+        | `invalid` | `POST /api/auth/login` | neprisijungęs | `400` Trūksta privalomų laukų |
+        | `two-factor-required` | `POST /api/auth/login` | neprisijungęs | `202` Įjungta 2FA: grąžinamas tarpinis žetonas, reikia kodo |
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            examples:
+              ok:
+                summary: Sėkmingas prisijungimas (2FA neįjungta) → 200
+                value:
+                  email: lecturer.petraitis@example.test
+                  password: Password123!
+              wrong-password:
+                summary: Neteisingas el. paštas arba slaptažodis → 401
+                value:
+                  email: lecturer.petraitis@example.test
+                  password: Neteisingas1!
+              invalid:
+                summary: Trūksta privalomų laukų → 400
+                value:
+                  email: ''
+              two-factor-required:
+                summary: 'Įjungta 2FA: grąžinamas tarpinis žetonas, reikia kodo → 202'
+                value:
+                  email: ona.naujiene@example.test
+                  password: Slaptazodis123!
+        required: true
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Sėkmingas prisijungimas (2FA neįjungta).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+              examples:
+                ok:
+                  summary: Sėkmingas prisijungimas (2FA neįjungta)
+                  value:
+                    accessToken: eyJhbGciOiJIUzI1NiIsInR5…
+                    accessTokenExpiresAt: '2026-12-16T15:58:09.0317319Z'
+                    refreshToken: VhPrVRUbJ/iofH6T…
+                    refreshTokenExpiresAt: '2026-12-23T15:43:09.0319919Z'
+                    tokenType: Bearer
+        '202':
+          description: 'Reikalingas antrasis autentifikacijos faktorius. Pvz.: Įjungta 2FA: grąžinamas tarpinis žetonas, reikia kodo.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorRequiredResponse'
+              examples:
+                two-factor-required:
+                  summary: 'Įjungta 2FA: grąžinamas tarpinis žetonas, reikia kodo'
+                  value:
+                    twoFactorToken: eyJhbGciOiJIUzI1NiIsInR5…
+                    expiresAt: '2026-12-16T15:48:10.229235Z'
+                    requiresTwoFactor: true
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Trūksta privalomų laukų.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                invalid:
+                  summary: Trūksta privalomų laukų
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Email:
+                      - The Email field is required.
+                      - The Email field is not a valid e-mail address.
+                      Password:
+                      - The Password field is required.
+                    traceId: 00-50cb167577f1bac63119a427d54019cb-63759e270efab515-00
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas. Pvz.: Neteisingas el. paštas arba slaptažodis.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                wrong-password:
+                  summary: Neteisingas el. paštas arba slaptažodis
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.2
+                    title: Invalid credentials
+                    status: 401
+                    detail: The e-mail or password is incorrect.
+                    traceId: 00-90330d9d9146195bda74ad0848d744ca-f0a4caf1ccaab9a5-00
+        '429':
+          description: Per daug užklausų. Prisijungimo metodams leidžiama 20 užklausų per minutę iš vieno IP; po 5 neteisingų 2FA kodų paskyra
+            užrakinama 5 min. Antraštė `Retry-After` nurodo, po kiek sekundžių bandyti vėl.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+          headers:
+            Retry-After:
+              description: Po kiek sekundžių galima bandyti vėl.
+              schema:
+                type: integer
+  /api/auth/login/2fa:
+    post:
+      tags:
+      - Autentifikacija
+      summary: Prisijungimo patvirtinimas 2FA kodu
+      description: |-
+        **Kas gali kviesti:** Neprisijungęs naudotojas.
+
+        Tarpinis žetonas galioja 5 min. Po 5 neteisingų kodų paskyra laikinai užrakinama (`429`). Tas pats kodas antrą kartą nepriimamas.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `invalid-format` | `POST /api/auth/login/2fa` | neprisijungęs | `400` Kodas turi būti iš 6 skaitmenų |
+        | `wrong-code` | `POST /api/auth/login/2fa` | neprisijungęs | `401` Neteisingas kodas arba pasibaigęs tarpinis žetonas |
+        | `ok` | `POST /api/auth/login/2fa` | neprisijungęs | `200` Teisingas kodas: išduodami žetonai |
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorLoginRequest'
+            examples:
+              invalid-format:
+                summary: Kodas turi būti iš 6 skaitmenų → 400
+                value:
+                  twoFactorToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMiIsImp0aSI6ImJhNzRkOGU5LWY4NTctNGEwMy05MWJlLTJjMmYzMzBmNWRlNiIsIm5iZiI6MTc5NzQzNTc5MCwiZXhwIjoxNzk3NDM2MDkwLCJpc3MiOiJBSVNhcy5BcGkiLCJhdWQiOiJBSVNhcy5DbGllbnQ6MmZhIn0.HxTfvtqj8hOpZVuzStHbafazKwLwKA4vGP-YdQUd5fI
+                  code: '12'
+              wrong-code:
+                summary: Neteisingas kodas arba pasibaigęs tarpinis žetonas → 401
+                value:
+                  twoFactorToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMiIsImp0aSI6ImJhNzRkOGU5LWY4NTctNGEwMy05MWJlLTJjMmYzMzBmNWRlNiIsIm5iZiI6MTc5NzQzNTc5MCwiZXhwIjoxNzk3NDM2MDkwLCJpc3MiOiJBSVNhcy5BcGkiLCJhdWQiOiJBSVNhcy5DbGllbnQ6MmZhIn0.HxTfvtqj8hOpZVuzStHbafazKwLwKA4vGP-YdQUd5fI
+                  code: '000000'
+              ok:
+                summary: 'Teisingas kodas: išduodami žetonai → 200'
+                value:
+                  twoFactorToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMiIsImp0aSI6ImJhNzRkOGU5LWY4NTctNGEwMy05MWJlLTJjMmYzMzBmNWRlNiIsIm5iZiI6MTc5NzQzNTc5MCwiZXhwIjoxNzk3NDM2MDkwLCJpc3MiOiJBSVNhcy5BcGkiLCJhdWQiOiJBSVNhcy5DbGllbnQ6MmZhIn0.HxTfvtqj8hOpZVuzStHbafazKwLwKA4vGP-YdQUd5fI
+                  code: '379978'
+        required: true
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Teisingas kodas: išduodami žetonai.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+              examples:
+                ok:
+                  summary: 'Teisingas kodas: išduodami žetonai'
+                  value:
+                    accessToken: eyJhbGciOiJIUzI1NiIsInR5…
+                    accessTokenExpiresAt: '2026-12-16T15:58:10.3468772Z'
+                    refreshToken: aMOv0Eas53x6YIYQ…
+                    refreshTokenExpiresAt: '2026-12-23T15:43:10.3470537Z'
+                    tokenType: Bearer
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Kodas turi būti iš 6 skaitmenų.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                invalid-format:
+                  summary: Kodas turi būti iš 6 skaitmenų
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Code:
+                      - The code must be 6 digits.
+                    traceId: 00-f7cfcf09f2b2b92d6a12c5217eda0ff5-3cc79f43277f0b2f-00
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas. Pvz.: Neteisingas kodas arba pasibaigęs tarpinis
+            žetonas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                wrong-code:
+                  summary: Neteisingas kodas arba pasibaigęs tarpinis žetonas
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.2
+                    title: Invalid code
+                    status: 401
+                    detail: The two-factor code is wrong, expired or was already used.
+                    traceId: 00-0dff07f10076fb81917fe281e19cb6ad-d42246893e2d85e7-00
+        '429':
+          description: Per daug užklausų. Prisijungimo metodams leidžiama 20 užklausų per minutę iš vieno IP; po 5 neteisingų 2FA kodų paskyra
+            užrakinama 5 min. Antraštė `Retry-After` nurodo, po kiek sekundžių bandyti vėl.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+          headers:
+            Retry-After:
+              description: Po kiek sekundžių galima bandyti vėl.
+              schema:
+                type: integer
+  /api/auth/2fa/setup:
+    post:
+      tags:
+      - Autentifikacija
+      summary: 2FA paruošimas
+      description: |-
+        **Kas gali kviesti:** Prisijungęs naudotojas.
+
+        Sugeneruoja slaptą raktą ir QR kodą (PNG, data URI), kurį reikia nuskenuoti Google Authenticator programa. 2FA įsijungia tik patvirtinus kodu per `POST /api/auth/2fa/enable`.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `ok` | `POST /api/auth/2fa/setup` | naudotojas ona.naujiene@example.test | `200` Sugeneruojamas slaptas raktas ir QR kodas |
+        | `already-enabled` | `POST /api/auth/2fa/setup` | naudotojas ona.naujiene@example.test | `409` 2FA jau įjungta |
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Sugeneruojamas slaptas raktas ir QR kodas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorSetupResponse'
+              examples:
+                ok:
+                  summary: Sugeneruojamas slaptas raktas ir QR kodas
+                  value:
+                    secret: WVJWXVTJRCPRCN6O23V2UR2TI2U2UJHW
+                    otpAuthUri: otpauth://totp/AISas:ona.naujiene%40example.test?secret=WVJWXVTJRCPRCN6O23V2UR2TI2U2UJHW&issuer=AISas&algorithm=SHA1&digits=6&period=30
+                    qrCodeDataUri: data:image/png;base64,iVBORw0KGgoAAAANSU…
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: 'Konfliktas su esamais duomenimis. Pvz.: 2FA jau įjungta.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                already-enabled:
+                  summary: 2FA jau įjungta
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.10
+                    title: Two-factor already enabled
+                    status: 409
+                    detail: Disable two-factor authentication first to set up a new device.
+                    traceId: 00-94aa786eb059e1147758db6d5bd829f6-5fd761e6168348e6-00
+  /api/auth/2fa/enable:
+    post:
+      tags:
+      - Autentifikacija
+      summary: 2FA įjungimas
+      description: |-
+        **Kas gali kviesti:** Prisijungęs naudotojas.
+
+        Patvirtina, kad programėlė sukonfigūruota teisingai, ir įjungia 2FA.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `invalid-format` | `POST /api/auth/2fa/enable` | naudotojas ona.naujiene@example.test | `400` Kodas turi būti iš 6 skaitmenų |
+        | `wrong-code` | `POST /api/auth/2fa/enable` | naudotojas ona.naujiene@example.test | `422` Neteisingas arba pasenęs kodas |
+        | `enabled` | `POST /api/auth/2fa/enable` | naudotojas ona.naujiene@example.test | `204` 2FA įjungiama |
+        | `already-enabled` | `POST /api/auth/2fa/enable` | naudotojas ona.naujiene@example.test | `409` 2FA jau įjungta |
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorCodeRequest'
+            examples:
+              invalid-format:
+                summary: Kodas turi būti iš 6 skaitmenų → 400
+                value:
+                  code: 12ab
+              wrong-code:
+                summary: Neteisingas arba pasenęs kodas → 422
+                value:
+                  code: '000000'
+              enabled:
+                summary: 2FA įjungiama → 204
+                value:
+                  code: '584672'
+              already-enabled:
+                summary: 2FA jau įjungta → 409
+                value:
+                  code: '584672'
+        required: true
+      responses:
+        '204':
+          description: 'Sėkmė, atsakymas be turinio. Pvz.: 2FA įjungiama.'
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Kodas turi būti iš 6 skaitmenų.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                invalid-format:
+                  summary: Kodas turi būti iš 6 skaitmenų
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Code:
+                      - The code must be 6 digits.
+                    traceId: 00-26e7edffbb793103ca5785a32e25acc4-470ee4d6e2ea5829-00
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: 'Konfliktas su esamais duomenimis. Pvz.: 2FA jau įjungta.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                already-enabled:
+                  summary: 2FA jau įjungta
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.10
+                    title: Two-factor already enabled
+                    status: 409
+                    detail: Two-factor authentication is already on.
+                    traceId: 00-7cfb78049e00959c5b8ce1fc1fca3a5c-eaffbe1d00b3532e-00
+        '422':
+          description: 'Duomenys teisingo formato, bet pažeidžia verslo taisyklę. Pvz.: Neteisingas arba pasenęs kodas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                wrong-code:
+                  summary: Neteisingas arba pasenęs kodas
+                  value:
+                    type: https://tools.ietf.org/html/rfc4918#section-11.2
+                    title: Invalid code
+                    status: 422
+                    detail: The code does not match. Check that the phone's time is correct and try a new code.
+                    traceId: 00-5630dd49455e99eae03a6296f2970fbe-cb7f87d92fee8599-00
+        '429':
+          description: Per daug užklausų. Po 5 neteisingų 2FA kodų paskyra užrakinama 5 min.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+          headers:
+            Retry-After:
+              description: Po kiek sekundžių galima bandyti vėl.
+              schema:
+                type: integer
+  /api/auth/2fa/disable:
+    post:
+      tags:
+      - Autentifikacija
+      summary: 2FA išjungimas
+      description: |-
+        **Kas gali kviesti:** Prisijungęs naudotojas.
+
+        Reikalingas galiojantis kodas, todėl vien pavogto prieigos žetono 2FA išjungti nepakanka.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `wrong-code` | `POST /api/auth/2fa/disable` | naudotojas ona.naujiene@example.test | `422` Neteisingas kodas |
+        | `disabled` | `POST /api/auth/2fa/disable` | naudotojas ona.naujiene@example.test | `204` 2FA išjungiama (reikia galiojančio kodo) |
+        | `not-enabled` | `POST /api/auth/2fa/disable` | naudotojas ona.naujiene@example.test | `409` 2FA jau išjungta |
+        | `invalid-format` | `POST /api/auth/2fa/disable` | naudotojas ona.naujiene@example.test | `400` Kodas turi būti iš 6 skaitmenų |
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorCodeRequest'
+            examples:
+              wrong-code:
+                summary: Neteisingas kodas → 422
+                value:
+                  code: '000000'
+              disabled:
+                summary: 2FA išjungiama (reikia galiojančio kodo) → 204
+                value:
+                  code: 074791
+              not-enabled:
+                summary: 2FA jau išjungta → 409
+                value:
+                  code: '123456'
+              invalid-format:
+                summary: Kodas turi būti iš 6 skaitmenų → 400
+                value:
+                  code: abc
+        required: true
+      responses:
+        '204':
+          description: 'Sėkmė, atsakymas be turinio. Pvz.: 2FA išjungiama (reikia galiojančio kodo).'
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Kodas turi būti iš 6 skaitmenų.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                invalid-format:
+                  summary: Kodas turi būti iš 6 skaitmenų
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Code:
+                      - The code must be 6 digits.
+                    traceId: 00-938f584d4171bf5b752b2c7f876c89f4-473c95229bc72b94-00
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: 'Konfliktas su esamais duomenimis. Pvz.: 2FA jau išjungta.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-enabled:
+                  summary: 2FA jau išjungta
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.10
+                    title: Two-factor not enabled
+                    status: 409
+                    detail: Two-factor authentication is already off.
+                    traceId: 00-1ba714c570e40ea21648d9c5fa98b91b-04b66fd821b4a4c0-00
+        '422':
+          description: 'Duomenys teisingo formato, bet pažeidžia verslo taisyklę. Pvz.: Neteisingas kodas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                wrong-code:
+                  summary: Neteisingas kodas
+                  value:
+                    type: https://tools.ietf.org/html/rfc4918#section-11.2
+                    title: Invalid code
+                    status: 422
+                    detail: The two-factor code is wrong, expired or was already used.
+                    traceId: 00-bef01a59249f8aabadecd675fd9501b0-7a7d17020b5e90b4-00
+        '429':
+          description: Per daug užklausų. Po 5 neteisingų 2FA kodų paskyra užrakinama 5 min.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+          headers:
+            Retry-After:
+              description: Po kiek sekundžių galima bandyti vėl.
+              schema:
+                type: integer
+  /api/auth/refresh:
+    post:
+      tags:
+      - Autentifikacija
+      summary: Žetonų atnaujinimas
+      description: |-
+        **Kas gali kviesti:** Turintis atnaujinimo žetoną.
+
+        Išduoda naują žetonų porą (rotacija). Senas atnaujinimo žetonas nebegalioja; jį pateikus dar kartą laikoma, kad jis pavogtas, ir atšaukiama visa sesija.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `ok` | `POST /api/auth/refresh` | neprisijungęs | `200` Išduodama nauja žetonų pora, senas atnaujinimo žetonas nebegalioja |
+        | `reused` | `POST /api/auth/refresh` | neprisijungęs | `401` Jau panaudotas žetonas: sesija atšaukiama |
+        | `invalid` | `POST /api/auth/refresh` | neprisijungęs | `400` Trūksta žetono |
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+            examples:
+              ok:
+                summary: Išduodama nauja žetonų pora, senas atnaujinimo žetonas nebegalioja → 200
+                value:
+                  refreshToken: +EEEK8LJUGBEDdoaCrrqJDezf/x5AKSMGoZp/VVDLxHZiteC1uucmqzCaQq1lv5XS5xMAB0ukSABPESUZva9OQ==
+              reused:
+                summary: 'Jau panaudotas žetonas: sesija atšaukiama → 401'
+                value:
+                  refreshToken: +EEEK8LJUGBEDdoaCrrqJDezf/x5AKSMGoZp/VVDLxHZiteC1uucmqzCaQq1lv5XS5xMAB0ukSABPESUZva9OQ==
+              invalid:
+                summary: Trūksta žetono → 400
+                value:
+                  refreshToken: ''
+        required: true
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Išduodama nauja žetonų pora, senas atnaujinimo žetonas nebegalioja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+              examples:
+                ok:
+                  summary: Išduodama nauja žetonų pora, senas atnaujinimo žetonas nebegalioja
+                  value:
+                    accessToken: eyJhbGciOiJIUzI1NiIsInR5…
+                    accessTokenExpiresAt: '2026-12-16T15:58:10.6246273Z'
+                    refreshToken: Wy5UQZAHMRXy5Lm9…
+                    refreshTokenExpiresAt: '2026-12-23T15:43:10.624824Z'
+                    tokenType: Bearer
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Trūksta žetono.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                invalid:
+                  summary: Trūksta žetono
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      RefreshToken:
+                      - The RefreshToken field is required.
+                    traceId: 00-2d289374d01ebf6a95ed0afa2524c98d-9f99813839cf2d14-00
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas. Pvz.: Jau panaudotas žetonas: sesija atšaukiama.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                reused:
+                  summary: 'Jau panaudotas žetonas: sesija atšaukiama'
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.2
+                    title: Invalid refresh token
+                    status: 401
+                    detail: The refresh token is unknown, expired or revoked. Log in again.
+                    traceId: 00-391d9ebcbd3fd860502a8dea68f92ae9-dc8c964e959e8a4a-00
+        '429':
+          description: Per daug užklausų. Prisijungimo metodams leidžiama 20 užklausų per minutę iš vieno IP; po 5 neteisingų 2FA kodų paskyra
+            užrakinama 5 min. Antraštė `Retry-After` nurodo, po kiek sekundžių bandyti vėl.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+          headers:
+            Retry-After:
+              description: Po kiek sekundžių galima bandyti vėl.
+              schema:
+                type: integer
+  /api/auth/logout:
+    post:
+      tags:
+      - Autentifikacija
+      summary: Atsijungimas
+      description: |-
+        **Kas gali kviesti:** Prisijungęs naudotojas.
+
+        Atšaukia dabartinę sesiją: jos atnaujinimo žetonai ir prieigos žetonai iškart nebegalioja.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `ok` | `POST /api/auth/logout` | tėvas | `204` Sesija atšaukiama: prieigos ir atnaujinimo žetonai nebegalioja |
+        | `already-logged-out` | `POST /api/auth/logout` | tėvas | `401` Žetonas jau atšauktas |
+      responses:
+        '204':
+          description: 'Sėkmė, atsakymas be turinio. Pvz.: Sesija atšaukiama: prieigos ir atnaujinimo žetonai nebegalioja.'
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas. Pvz.: Žetonas jau atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                already-logged-out:
+                  summary: Žetonas jau atšauktas
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.2
+                    title: Unauthorized
+                    status: 401
+                    traceId: 00-ef9e50f9a704f9797204e90ec38108cc-97cd46f407907e43-00
+  /api/auth/logout-all:
+    post:
+      tags:
+      - Autentifikacija
+      summary: Atsijungimas visuose įrenginiuose
+      description: |-
+        **Kas gali kviesti:** Prisijungęs naudotojas.
+
+        Atšaukia visas naudotojo sesijas.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `ok` | `POST /api/auth/logout-all` | tėvas | `204` Atšaukiamos visos naudotojo sesijos visuose įrenginiuose |
+        | `no-token` | `POST /api/auth/logout-all` | be žetono | `401` Užklausa be žetono |
+      responses:
+        '204':
+          description: 'Sėkmė, atsakymas be turinio. Pvz.: Atšaukiamos visos naudotojo sesijos visuose įrenginiuose.'
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas. Pvz.: Užklausa be žetono.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                no-token:
+                  summary: Užklausa be žetono
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.2
+                    title: Unauthorized
+                    status: 401
+                    traceId: 00-53bf8bd137ff89d8436cde90e81f04c4-af8d31dc6ca786cb-00
+  /api/auth/me:
+    get:
+      tags:
+      - Autentifikacija
+      summary: Mano paskyra
+      description: |-
+        **Kas gali kviesti:** Prisijungęs naudotojas.
+
+        Paskyros informacija; tėvui – ir jo vaikų sąrašas.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `parent` | `GET /api/auth/me` | tėvas (vaikai Jonas ir Emilija) | `200` Tėvo paskyra su vaikų sąrašu |
+        | `no-token` | `GET /api/auth/me` | be žetono | `401` Užklausa be žetono |
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Tėvo paskyra su vaikų sąrašu.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+              examples:
+                parent:
+                  summary: Tėvo paskyra su vaikų sąrašu
+                  value:
+                    id: 7
+                    email: andrius.kazlauskas@example.test
+                    role: Parent
+                    createdAt: '2026-12-16T15:43:04.97479'
+                    twoFactorEnabled: false
+                    children:
+                    - id: 6
+                      firstName: Emilija
+                      lastName: Kazlauskiene
+                      email: emilija@example.test
+                      links:
+                      - rel: summary
+                        href: /api/students/6/summary
+                        method: GET
+                      - rel: modules
+                        href: /api/modules?studentId=6
+                        method: GET
+                    - id: 1
+                      firstName: Jonas
+                      lastName: Kazlauskas
+                      email: jonas@example.test
+                      links:
+                      - rel: summary
+                        href: /api/students/1/summary
+                        method: GET
+                      - rel: modules
+                        href: /api/modules?studentId=1
+                        method: GET
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas. Pvz.: Užklausa be žetono.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                no-token:
+                  summary: Užklausa be žetono
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.2
+                    title: Unauthorized
+                    status: 401
+                    traceId: 00-c5587432d47636f08cb6f06193623d8a-24439dddee551b4e-00
+  /api/modules/{moduleId}/students/{studentId}/grades:
+    get:
+      tags:
+      - Pažymiai
+      summary: Studento pažymiai modulyje
+      description: |-
+        **Kas gali kviesti:** Administratorius, modulio dėstytojas, studento tėvas.
+
+        Hierarchinis resursas: modulis → studentas → pažymiai. Galima filtruoti pagal reikšmę ir datų intervalą.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `ok` | `GET /api/modules/16/students/32/grades` | dėstytojas (CS101 modulio) | `200` Studento pažymiai modulyje |
+        | `filter` | `GET /api/modules/16/students/32/grades?dateFrom=2026-11-01&dateTo=2026-11-30` | dėstytojas (CS101 modulio) | `200` Filtras pagal datų intervalą |
+        | `parent` | `GET /api/modules/1/students/1/grades?pageSize=2` | tėvas (vaikai Jonas ir Emilija) | `200` Tėvas: savo vaiko pažymiai |
+        | `bad-dates` | `GET /api/modules/16/students/32/grades?dateFrom=2026-12-31&dateTo=2026-01-01` | dėstytojas (CS101 modulio) | `400` dateFrom vėlesnė už dateTo |
+        | `parent-other` | `GET /api/modules/16/students/32/grades` | tėvas (vaikai Jonas ir Emilija) | `403` Tėvas: ne jo vaikas |
+        | `student-not-found` | `GET /api/modules/16/students/9999/grades` | dėstytojas (CS101 modulio) | `404` Studentas neegzistuoja |
+      parameters:
+      - name: moduleId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Modulio ID.
+        example: 16
+      - name: studentId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Tik šio studento moduliai (tėvui – tik savo vaiko).
+        example: 32
+      - name: page
+        in: query
+        schema:
+          maximum: 2147483647
+          minimum: 1
+          type: integer
+          format: int32
+        description: Puslapio numeris (nuo 1). Numatyta 1.
+      - name: pageSize
+        in: query
+        schema:
+          maximum: 100
+          minimum: 1
+          type: integer
+          format: int32
+        description: Įrašų skaičius puslapyje (1–100). Numatyta 20.
+      - name: value
+        in: query
+        schema:
+          maximum: 10
+          minimum: 1
+          type: integer
+          format: int32
+        description: Tiksli pažymio reikšmė (1–10).
+      - name: dateFrom
+        in: query
+        schema:
+          type: string
+          format: date
+        description: Pažymiai nuo šios datos (imtinai), formatas YYYY-MM-DD.
+      - name: dateTo
+        in: query
+        schema:
+          type: string
+          format: date
+        description: Pažymiai iki šios datos (imtinai), formatas YYYY-MM-DD.
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Studento pažymiai modulyje; Filtras pagal datų intervalą; Tėvas: savo vaiko pažymiai.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedResponseOfGradeResponse'
+              examples:
+                ok:
+                  summary: Studento pažymiai modulyje
+                  value:
+                    items:
+                    - id: 128
+                      value: 9
+                      date: '2026-11-20T00:00:00'
+                      comment: Laboratorinis darbas Nr. 1
+                      moduleId: 16
+                      studentId: 32
+                      createdByUserId: 2
+                      links:
+                      - rel: self
+                        href: /api/modules/16/students/32/grades/128
+                        method: GET
+                      - rel: student
+                        href: /api/modules/16/students/32
+                        method: GET
+                      - rel: module
+                        href: /api/modules/16
+                        method: GET
+                      - rel: update
+                        href: /api/modules/16/students/32/grades/128
+                        method: PUT
+                      - rel: delete
+                        href: /api/modules/16/students/32/grades/128
+                        method: DELETE
+                    - id: 129
+                      value: 7
+                      date: '2026-12-04T00:00:00'
+                      comment: Kontrolinis darbas
+                      moduleId: 16
+                      studentId: 32
+                      createdByUserId: 2
+                      links:
+                      - rel: self
+                        href: /api/modules/16/students/32/grades/129
+                        method: GET
+                      - rel: student
+                        href: /api/modules/16/students/32
+                        method: GET
+                      - rel: module
+                        href: /api/modules/16
+                        method: GET
+                      - rel: update
+                        href: /api/modules/16/students/32/grades/129
+                        method: PUT
+                      - rel: delete
+                        href: /api/modules/16/students/32/grades/129
+                        method: DELETE
+                    page: 1
+                    pageSize: 20
+                    totalCount: 2
+                    totalPages: 1
+                    links:
+                    - rel: self
+                      href: /api/modules/16/students/32/grades?page=1&pageSize=20
+                      method: GET
+                    - rel: create
+                      href: /api/modules/16/students/32/grades
+                      method: POST
+                filter:
+                  summary: Filtras pagal datų intervalą
+                  value:
+                    items:
+                    - id: 128
+                      value: 9
+                      date: '2026-11-20T00:00:00'
+                      comment: Laboratorinis darbas Nr. 1
+                      moduleId: 16
+                      studentId: 32
+                      createdByUserId: 2
+                      links:
+                      - rel: self
+                        href: /api/modules/16/students/32/grades/128
+                        method: GET
+                      - rel: student
+                        href: /api/modules/16/students/32
+                        method: GET
+                      - rel: module
+                        href: /api/modules/16
+                        method: GET
+                      - rel: update
+                        href: /api/modules/16/students/32/grades/128
+                        method: PUT
+                      - rel: delete
+                        href: /api/modules/16/students/32/grades/128
+                        method: DELETE
+                    page: 1
+                    pageSize: 20
+                    totalCount: 1
+                    totalPages: 1
+                    links:
+                    - rel: self
+                      href: /api/modules/16/students/32/grades?dateFrom=2026-11-01&dateTo=2026-11-30&page=1&pageSize=20
+                      method: GET
+                    - rel: create
+                      href: /api/modules/16/students/32/grades
+                      method: POST
+                parent:
+                  summary: 'Tėvas: savo vaiko pažymiai'
+                  value:
+                    items:
+                    - id: 13
+                      value: 9
+                      date: '2026-11-10T09:00:00'
+                      comment: Programming quiz
+                      moduleId: 1
+                      studentId: 1
+                      createdByUserId: null
+                      links:
+                      - rel: self
+                        href: /api/modules/1/students/1/grades/13
+                        method: GET
+                      - rel: student
+                        href: /api/modules/1/students/1
+                        method: GET
+                      - rel: module
+                        href: /api/modules/1
+                        method: GET
+                    - id: 14
+                      value: 10
+                      date: '2026-11-24T09:00:00'
+                      comment: Programming assignment
+                      moduleId: 1
+                      studentId: 1
+                      createdByUserId: null
+                      links:
+                      - rel: self
+                        href: /api/modules/1/students/1/grades/14
+                        method: GET
+                      - rel: student
+                        href: /api/modules/1/students/1
+                        method: GET
+                      - rel: module
+                        href: /api/modules/1
+                        method: GET
+                    page: 1
+                    pageSize: 2
+                    totalCount: 2
+                    totalPages: 1
+                    links:
+                    - rel: self
+                      href: /api/modules/1/students/1/grades?page=1&pageSize=2
+                      method: GET
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: dateFrom vėlesnė už dateTo.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                bad-dates:
+                  summary: dateFrom vėlesnė už dateTo
+                  value:
+                    title: Invalid date range
+                    status: 400
+                    detail: dateFrom must not be later than dateTo.
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Tėvas: ne jo vaikas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                parent-other:
+                  summary: 'Tėvas: ne jo vaikas'
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: You may only view the grades of your own children.
+                    traceId: 00-7209fa2e0b4ab4b93f68972c5767da95-277d96e1d5a5520f-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Studentas neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                student-not-found:
+                  summary: Studentas neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Enrollment not found
+                    status: 404
+                    detail: Student 9999 is not enrolled in module 16.
+                    traceId: 00-efd154fba15202de71883fb0805b0aa0-3bf917a75d1bdc65-00
+    post:
+      tags:
+      - Pažymiai
+      summary: Pažymio įrašymas
+      description: |-
+        **Kas gali kviesti:** Administratorius, modulio dėstytojas.
+
+        Jei `date` nenurodyta, naudojama šiandienos data.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `created` | `POST /api/modules/16/students/32/grades` | dėstytojas (CS101 modulio) | `201` Įrašomas pažymys |
+        | `out-of-range` | `POST /api/modules/16/students/32/grades` | dėstytojas (CS101 modulio) | `422` Pažymys turi būti nuo 1 iki 10 |
+        | `invalid` | `POST /api/modules/16/students/32/grades` | dėstytojas (CS101 modulio) | `400` Trūksta pažymio ir datos |
+        | `other-lecturer` | `POST /api/modules/16/students/32/grades` | kitas dėstytojas | `403` Kito dėstytojo modulis |
+        | `student-not-found` | `POST /api/modules/16/students/9999/grades` | dėstytojas (CS101 modulio) | `404` Studentas neegzistuoja |
+      parameters:
+      - name: moduleId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Modulio ID.
+        example: 16
+      - name: studentId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Tik šio studento moduliai (tėvui – tik savo vaiko).
+        example: 32
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GradeRequest'
+            examples:
+              created:
+                summary: Įrašomas pažymys → 201
+                value:
+                  value: 9
+                  date: '2026-11-20'
+                  comment: Laboratorinis darbas Nr. 1
+              out-of-range:
+                summary: Pažymys turi būti nuo 1 iki 10 → 422
+                value:
+                  value: 11
+                  date: '2026-11-20'
+                  comment: Laboratorinis darbas Nr. 1
+              invalid:
+                summary: Trūksta pažymio ir datos → 400
+                value:
+                  comment: be reikšmės
+              other-lecturer:
+                summary: Kito dėstytojo modulis → 403
+                value:
+                  value: 9
+                  date: '2026-11-20'
+                  comment: Laboratorinis darbas Nr. 1
+              student-not-found:
+                summary: Studentas neegzistuoja → 404
+                value:
+                  value: 9
+                  date: '2026-11-20'
+                  comment: Laboratorinis darbas Nr. 1
+        required: true
+      responses:
+        '201':
+          description: 'Resursas sukurtas (antraštėje `Location` – jo adresas). Pvz.: Įrašomas pažymys.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GradeResponse'
+              examples:
+                created:
+                  summary: Įrašomas pažymys
+                  value:
+                    id: 128
+                    value: 9
+                    date: '2026-11-20T00:00:00'
+                    comment: Laboratorinis darbas Nr. 1
+                    moduleId: 16
+                    studentId: 32
+                    createdByUserId: 2
+                    links:
+                    - rel: self
+                      href: /api/modules/16/students/32/grades/128
+                      method: GET
+                    - rel: student
+                      href: /api/modules/16/students/32
+                      method: GET
+                    - rel: module
+                      href: /api/modules/16
+                      method: GET
+                    - rel: update
+                      href: /api/modules/16/students/32/grades/128
+                      method: PUT
+                    - rel: delete
+                      href: /api/modules/16/students/32/grades/128
+                      method: DELETE
+          headers:
+            Location:
+              description: Sukurto resurso adresas.
+              schema:
+                type: string
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Trūksta pažymio ir datos.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                invalid:
+                  summary: Trūksta pažymio ir datos
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Value:
+                      - The Value field is required.
+                    traceId: 00-4c993e79b2762342fb0549cd88560be3-1cf03f1988dd249e-00
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Kito dėstytojo modulis.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                other-lecturer:
+                  summary: Kito dėstytojo modulis
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: Only an admin or the lecturer of module 16 may change grades.
+                    traceId: 00-d1a3905111c08725b07a46abe7e285ed-5f7839186a09440f-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Studentas neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                student-not-found:
+                  summary: Studentas neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Enrollment not found
+                    status: 404
+                    detail: Student 9999 is not enrolled in module 16.
+                    traceId: 00-c6b9c6507d5e03062f25497e7cce3e9d-2d72c67cb8e57560-00
+        '422':
+          description: 'Duomenys teisingo formato, bet pažeidžia verslo taisyklę. Pvz.: Pažymys turi būti nuo 1 iki 10.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                out-of-range:
+                  summary: Pažymys turi būti nuo 1 iki 10
+                  value:
+                    type: https://tools.ietf.org/html/rfc4918#section-11.2
+                    title: Invalid grade value
+                    status: 422
+                    detail: A grade must be between 1 and 10, but was 11.
+                    traceId: 00-44fda03126d90ac3fe3d87d1d9fceab7-471c0973091f9e7e-00
+  /api/modules/{moduleId}/students/{studentId}/grades/{gradeId}:
+    get:
+      tags:
+      - Pažymiai
+      summary: Konkretus pažymys
+      description: |-
+        **Kas gali kviesti:** Administratorius, modulio dėstytojas, studento tėvas.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `ok` | `GET /api/modules/16/students/32/grades/128` | dėstytojas (CS101 modulio) | `200` Konkretus pažymys |
+        | `parent` | `GET /api/modules/1/students/1/grades/13` | tėvas (vaikai Jonas ir Emilija) | `200` Tėvas: konkretus vaiko pažymys |
+        | `not-found` | `GET /api/modules/16/students/32/grades/99999` | dėstytojas (CS101 modulio) | `404` Pažymys neegzistuoja |
+        | `parent-other` | `GET /api/modules/16/students/32/grades/128` | tėvas (vaikai Jonas ir Emilija) | `403` Tėvas: ne jo vaikas |
+      parameters:
+      - name: moduleId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Modulio ID.
+        example: 16
+      - name: studentId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Tik šio studento moduliai (tėvui – tik savo vaiko).
+        example: 32
+      - name: gradeId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Pažymio ID.
+        example: 128
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Konkretus pažymys; Tėvas: konkretus vaiko pažymys.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GradeResponse'
+              examples:
+                ok:
+                  summary: Konkretus pažymys
+                  value:
+                    id: 128
+                    value: 9
+                    date: '2026-11-20T00:00:00'
+                    comment: Laboratorinis darbas Nr. 1
+                    moduleId: 16
+                    studentId: 32
+                    createdByUserId: 2
+                    links:
+                    - rel: self
+                      href: /api/modules/16/students/32/grades/128
+                      method: GET
+                    - rel: student
+                      href: /api/modules/16/students/32
+                      method: GET
+                    - rel: module
+                      href: /api/modules/16
+                      method: GET
+                    - rel: update
+                      href: /api/modules/16/students/32/grades/128
+                      method: PUT
+                    - rel: delete
+                      href: /api/modules/16/students/32/grades/128
+                      method: DELETE
+                parent:
+                  summary: 'Tėvas: konkretus vaiko pažymys'
+                  value:
+                    id: 13
+                    value: 9
+                    date: '2026-11-10T09:00:00'
+                    comment: Programming quiz
+                    moduleId: 1
+                    studentId: 1
+                    createdByUserId: null
+                    links:
+                    - rel: self
+                      href: /api/modules/1/students/1/grades/13
+                      method: GET
+                    - rel: student
+                      href: /api/modules/1/students/1
+                      method: GET
+                    - rel: module
+                      href: /api/modules/1
+                      method: GET
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Tėvas: ne jo vaikas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                parent-other:
+                  summary: 'Tėvas: ne jo vaikas'
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: You may only view the grades of your own children.
+                    traceId: 00-a27e0ce73dfa1331d28c30ac0731559b-84dd471677bcf8c2-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Pažymys neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-found:
+                  summary: Pažymys neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Grade not found
+                    status: 404
+                    detail: Grade 99999 does not exist for this student in this module.
+                    traceId: 00-e340ed063d95206d46c45139612bd137-e890ffd8899bebd7-00
+    put:
+      tags:
+      - Pažymiai
+      summary: Pažymio redagavimas
+      description: |-
+        **Kas gali kviesti:** Administratorius, modulio dėstytojas.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `updated` | `PUT /api/modules/16/students/32/grades/128` | dėstytojas (CS101 modulio) | `200` Pažymys pataisomas |
+        | `out-of-range` | `PUT /api/modules/16/students/32/grades/128` | dėstytojas (CS101 modulio) | `422` Pažymys turi būti nuo 1 iki 10 |
+        | `invalid` | `PUT /api/modules/16/students/32/grades/128` | dėstytojas (CS101 modulio) | `400` Trūksta pažymio reikšmės |
+        | `other-lecturer` | `PUT /api/modules/16/students/32/grades/128` | kitas dėstytojas | `403` Kito dėstytojo modulis |
+        | `not-found` | `PUT /api/modules/16/students/32/grades/99999` | dėstytojas (CS101 modulio) | `404` Pažymys neegzistuoja |
+      parameters:
+      - name: moduleId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Modulio ID.
+        example: 16
+      - name: studentId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Tik šio studento moduliai (tėvui – tik savo vaiko).
+        example: 32
+      - name: gradeId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Pažymio ID.
+        example: 128
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GradeRequest'
+            examples:
+              updated:
+                summary: Pažymys pataisomas → 200
+                value:
+                  value: 10
+                  date: '2026-11-20'
+                  comment: Laboratorinis darbas Nr. 1 (perlaikyta)
+              out-of-range:
+                summary: Pažymys turi būti nuo 1 iki 10 → 422
+                value:
+                  value: 0
+                  date: '2026-11-20'
+                  comment: Laboratorinis darbas Nr. 1 (perlaikyta)
+              invalid:
+                summary: Trūksta pažymio reikšmės → 400
+                value:
+                  date: '2026-11-20'
+              other-lecturer:
+                summary: Kito dėstytojo modulis → 403
+                value:
+                  value: 10
+                  date: '2026-11-20'
+                  comment: Laboratorinis darbas Nr. 1 (perlaikyta)
+              not-found:
+                summary: Pažymys neegzistuoja → 404
+                value:
+                  value: 10
+                  date: '2026-11-20'
+                  comment: Laboratorinis darbas Nr. 1 (perlaikyta)
+        required: true
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Pažymys pataisomas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GradeResponse'
+              examples:
+                updated:
+                  summary: Pažymys pataisomas
+                  value:
+                    id: 128
+                    value: 10
+                    date: '2026-11-20T00:00:00'
+                    comment: Laboratorinis darbas Nr. 1 (perlaikyta)
+                    moduleId: 16
+                    studentId: 32
+                    createdByUserId: 2
+                    links:
+                    - rel: self
+                      href: /api/modules/16/students/32/grades/128
+                      method: GET
+                    - rel: student
+                      href: /api/modules/16/students/32
+                      method: GET
+                    - rel: module
+                      href: /api/modules/16
+                      method: GET
+                    - rel: update
+                      href: /api/modules/16/students/32/grades/128
+                      method: PUT
+                    - rel: delete
+                      href: /api/modules/16/students/32/grades/128
+                      method: DELETE
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Trūksta pažymio reikšmės.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                invalid:
+                  summary: Trūksta pažymio reikšmės
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Value:
+                      - The Value field is required.
+                    traceId: 00-2492a663a82e7e796a2951419612e915-2988df6ba5235fb6-00
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Kito dėstytojo modulis.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                other-lecturer:
+                  summary: Kito dėstytojo modulis
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: Only an admin or the lecturer of module 16 may change grades.
+                    traceId: 00-c68557d893468277ccba6d6b7ea913f0-f1bc48b824ac7bb9-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Pažymys neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-found:
+                  summary: Pažymys neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Grade not found
+                    status: 404
+                    detail: Grade 99999 does not exist for this student in this module.
+                    traceId: 00-b250409cbf34e530f808da4c195717cd-88ffc2a2ac971366-00
+        '422':
+          description: 'Duomenys teisingo formato, bet pažeidžia verslo taisyklę. Pvz.: Pažymys turi būti nuo 1 iki 10.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                out-of-range:
+                  summary: Pažymys turi būti nuo 1 iki 10
+                  value:
+                    type: https://tools.ietf.org/html/rfc4918#section-11.2
+                    title: Invalid grade value
+                    status: 422
+                    detail: A grade must be between 1 and 10, but was 0.
+                    traceId: 00-45aaa8228f010a8ac6cccda86966f5ea-be34ebaa82c689e5-00
+    delete:
+      tags:
+      - Pažymiai
+      summary: Pažymio pašalinimas
+      description: |-
+        **Kas gali kviesti:** Administratorius, modulio dėstytojas.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `other-lecturer` | `DELETE /api/modules/16/students/32/grades/128` | kitas dėstytojas | `403` Kito dėstytojo modulis |
+        | `deleted` | `DELETE /api/modules/16/students/32/grades/128` | dėstytojas (CS101 modulio) | `204` Pažymys pašalinamas |
+        | `not-found` | `DELETE /api/modules/16/students/32/grades/128` | dėstytojas (CS101 modulio) | `404` Pažymys jau pašalintas |
+      parameters:
+      - name: moduleId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Modulio ID.
+        example: 16
+      - name: studentId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Tik šio studento moduliai (tėvui – tik savo vaiko).
+        example: 32
+      - name: gradeId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Pažymio ID.
+        example: 128
+      responses:
+        '204':
+          description: 'Sėkmė, atsakymas be turinio. Pvz.: Pažymys pašalinamas.'
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Kito dėstytojo modulis.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                other-lecturer:
+                  summary: Kito dėstytojo modulis
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: Only an admin or the lecturer of module 16 may change grades.
+                    traceId: 00-642053aa6e1c21b65a5768676edea776-d879b8017ffb7d32-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Pažymys jau pašalintas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-found:
+                  summary: Pažymys jau pašalintas
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Grade not found
+                    status: 404
+                    detail: Grade 128 does not exist for this student in this module.
+                    traceId: 00-8436a92b374aea799d6c89e62e598b1a-2952961996a2a2eb-00
+  /api/modules:
+    get:
+      tags:
+      - Moduliai
+      summary: Modulių sąrašas
+      description: |-
+        **Kas gali kviesti:** Administratorius, dėstytojas, tėvas.
+
+        Puslapiuojamas ir filtruojamas sąrašas. Tėvas mato tik modulius, kuriuos lanko jo vaikai; `studentId` leidžia pasirinkti konkretų vaiką.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `page` | `GET /api/modules?page=1&pageSize=2` | dėstytojas (CS101 modulio) | `200` Pirmas puslapis po 2 modulius |
+        | `filter` | `GET /api/modules?code=CS&credits=6&pageSize=2` | dėstytojas (CS101 modulio) | `200` Filtras pagal kodą (CS) ir kreditus |
+        | `parent-child` | `GET /api/modules?studentId=1&pageSize=2` | tėvas (vaikai Jonas ir Emilija) | `200` Tėvas: konkretaus vaiko moduliai |
+        | `bad-page-size` | `GET /api/modules?pageSize=1000` | dėstytojas (CS101 modulio) | `400` Puslapio dydis viršija 100 |
+        | `not-own-child` | `GET /api/modules?studentId=2` | tėvas (vaikai Jonas ir Emilija) | `403` Tėvas nurodė ne savo vaiką |
+        | `no-token` | `GET /api/modules` | be žetono | `401` Užklausa be žetono |
+      parameters:
+      - name: page
+        in: query
+        schema:
+          maximum: 2147483647
+          minimum: 1
+          type: integer
+          format: int32
+        description: Puslapio numeris (nuo 1). Numatyta 1.
+        example: 1
+      - name: pageSize
+        in: query
+        schema:
+          maximum: 100
+          minimum: 1
+          type: integer
+          format: int32
+        description: Įrašų skaičius puslapyje (1–100). Numatyta 20.
+        example: 2
+      - name: name
+        in: query
+        schema:
+          maxLength: 200
+          type: string
+        description: Modulio pavadinimas (dalinis sutapimas).
+      - name: code
+        in: query
+        schema:
+          maxLength: 20
+          type: string
+        description: Modulio kodas (dalinis sutapimas).
+      - name: credits
+        in: query
+        schema:
+          maximum: 60
+          minimum: 1
+          type: integer
+          format: int32
+        description: Tikslus kreditų skaičius.
+      - name: studentId
+        in: query
+        schema:
+          maximum: 2147483647
+          minimum: 1
+          type: integer
+          format: int32
+        description: Tik šio studento moduliai (tėvui – tik savo vaiko).
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Pirmas puslapis po 2 modulius; Filtras pagal kodą (CS) ir kreditus; Tėvas: konkretaus vaiko moduliai.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedResponseOfModuleResponse'
+              examples:
+                page:
+                  summary: Pirmas puslapis po 2 modulius
+                  value:
+                    items:
+                    - id: 1
+                      name: Programming Fundamentals
+                      code: CS101
+                      description: Introduction to programming and problem solving.
+                      credits: 6
+                      lecturerId: 2
+                      lecturerEmail: lecturer.petraitis@example.test
+                      links:
+                      - rel: self
+                        href: /api/modules/1
+                        method: GET
+                      - rel: students
+                        href: /api/modules/1/students
+                        method: GET
+                      - rel: gradebook
+                        href: /api/modules/1/gradebook
+                        method: GET
+                      - rel: update
+                        href: /api/modules/1
+                        method: PUT
+                      - rel: delete
+                        href: /api/modules/1
+                        method: DELETE
+                    - id: 2
+                      name: Database Systems
+                      code: DB201
+                      description: Relational data modeling and SQL.
+                      credits: 5
+                      lecturerId: 3
+                      lecturerEmail: lecturer.jonaitiene@example.test
+                      links:
+                      - rel: self
+                        href: /api/modules/2
+                        method: GET
+                      - rel: students
+                        href: /api/modules/2/students
+                        method: GET
+                    page: 1
+                    pageSize: 2
+                    totalCount: 12
+                    totalPages: 6
+                    links:
+                    - rel: self
+                      href: /api/modules?page=1&pageSize=2
+                      method: GET
+                    - rel: next
+                      href: /api/modules?page=2&pageSize=2
+                      method: GET
+                    - rel: create
+                      href: /api/modules
+                      method: POST
+                filter:
+                  summary: Filtras pagal kodą (CS) ir kreditus
+                  value:
+                    items:
+                    - id: 1
+                      name: Programming Fundamentals
+                      code: CS101
+                      description: Introduction to programming and problem solving.
+                      credits: 6
+                      lecturerId: 2
+                      lecturerEmail: lecturer.petraitis@example.test
+                      links:
+                      - rel: self
+                        href: /api/modules/1
+                        method: GET
+                      - rel: students
+                        href: /api/modules/1/students
+                        method: GET
+                      - rel: gradebook
+                        href: /api/modules/1/gradebook
+                        method: GET
+                      - rel: update
+                        href: /api/modules/1
+                        method: PUT
+                      - rel: delete
+                        href: /api/modules/1
+                        method: DELETE
+                    - id: 4
+                      name: Object-Oriented Programming
+                      code: CS102
+                      description: Classes, interfaces, and reusable software design.
+                      credits: 6
+                      lecturerId: 2
+                      lecturerEmail: lecturer.petraitis@example.test
+                      links:
+                      - rel: self
+                        href: /api/modules/4
+                        method: GET
+                      - rel: students
+                        href: /api/modules/4/students
+                        method: GET
+                      - rel: gradebook
+                        href: /api/modules/4/gradebook
+                        method: GET
+                      - rel: update
+                        href: /api/modules/4
+                        method: PUT
+                      - rel: delete
+                        href: /api/modules/4
+                        method: DELETE
+                    page: 1
+                    pageSize: 2
+                    totalCount: 3
+                    totalPages: 2
+                    links:
+                    - rel: self
+                      href: /api/modules?code=CS&credits=6&page=1&pageSize=2
+                      method: GET
+                    - rel: next
+                      href: /api/modules?code=CS&credits=6&page=2&pageSize=2
+                      method: GET
+                    - rel: create
+                      href: /api/modules
+                      method: POST
+                parent-child:
+                  summary: 'Tėvas: konkretaus vaiko moduliai'
+                  value:
+                    items:
+                    - id: 1
+                      name: Programming Fundamentals
+                      code: CS101
+                      description: Introduction to programming and problem solving.
+                      credits: 6
+                      lecturerId: 2
+                      lecturerEmail: lecturer.petraitis@example.test
+                      links:
+                      - rel: self
+                        href: /api/modules/1
+                        method: GET
+                      - rel: students
+                        href: /api/modules/1/students
+                        method: GET
+                    - id: 3
+                      name: Web Application Development
+                      code: WEB301
+                      description: Building and testing web applications.
+                      credits: 5
+                      lecturerId: 4
+                      lecturerEmail: lecturer.kairys@example.test
+                      links:
+                      - rel: self
+                        href: /api/modules/3
+                        method: GET
+                      - rel: students
+                        href: /api/modules/3/students
+                        method: GET
+                    page: 1
+                    pageSize: 2
+                    totalCount: 2
+                    totalPages: 1
+                    links:
+                    - rel: self
+                      href: /api/modules?studentId=1&page=1&pageSize=2
+                      method: GET
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Puslapio dydis viršija 100.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                bad-page-size:
+                  summary: Puslapio dydis viršija 100
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      PageSize:
+                      - The field PageSize must be between 1 and 100.
+                    traceId: 00-5f2a9597536d1ccc3d0f714eade4e6a4-a55de36f7ed8bc7d-00
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas. Pvz.: Užklausa be žetono.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                no-token:
+                  summary: Užklausa be žetono
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.2
+                    title: Unauthorized
+                    status: 401
+                    traceId: 00-c4ddcb54672c6dc7b7c5ec687873e7a6-c07431c9170bf4e4-00
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Tėvas nurodė ne savo vaiką.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-own-child:
+                  summary: Tėvas nurodė ne savo vaiką
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: Student 2 is not your child.
+                    traceId: 00-5d7096f0cb7d8bd932a7aa19e5fde0ea-773a30e5e7e498da-00
+    post:
+      tags:
+      - Moduliai
+      summary: Modulio sukūrimas
+      description: |-
+        **Kas gali kviesti:** Administratorius, dėstytojas.
+
+        Dėstytojas tampa sukurto modulio dėstytoju. Administratorius dėstytoją gali nurodyti per `lecturerId`.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `created` | `POST /api/modules` | dėstytojas (CS101 modulio) | `201` Dėstytojas sukuria modulį (tampa jo dėstytoju) |
+        | `invalid` | `POST /api/modules` | dėstytojas (CS101 modulio) | `400` Trūksta pavadinimo, kreditai už ribų |
+        | `duplicate-code` | `POST /api/modules` | dėstytojas (CS101 modulio) | `409` Modulis su tokiu kodu jau yra |
+        | `parent` | `POST /api/modules` | tėvas (vaikai Jonas ir Emilija) | `403` Tėvas negali kurti modulių |
+        | `not-a-lecturer` | `POST /api/modules` | administratorius | `422` Administratorius priskyrė naudotoją, kuris nėra dėstytojas |
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModuleRequest'
+            examples:
+              created:
+                summary: Dėstytojas sukuria modulį (tampa jo dėstytoju) → 201
+                value:
+                  name: Mobile Application Development
+                  code: MOB301
+                  description: Android and iOS application development with cross-platform frameworks.
+                  credits: 6
+              invalid:
+                summary: Trūksta pavadinimo, kreditai už ribų → 400
+                value:
+                  name: ''
+                  code: X1
+                  credits: 0
+              duplicate-code:
+                summary: Modulis su tokiu kodu jau yra → 409
+                value:
+                  name: Mobile Application Development
+                  code: CS101
+                  description: Android and iOS application development with cross-platform frameworks.
+                  credits: 6
+              parent:
+                summary: Tėvas negali kurti modulių → 403
+                value:
+                  name: Mobile Application Development
+                  code: MOB301
+                  description: Android and iOS application development with cross-platform frameworks.
+                  credits: 6
+              not-a-lecturer:
+                summary: Administratorius priskyrė naudotoją, kuris nėra dėstytojas → 422
+                value:
+                  name: Mobile Application Development
+                  code: MOB302
+                  description: Android and iOS application development with cross-platform frameworks.
+                  credits: 6
+                  lecturerId: 7
+        required: true
+      responses:
+        '201':
+          description: 'Resursas sukurtas (antraštėje `Location` – jo adresas). Pvz.: Dėstytojas sukuria modulį (tampa jo dėstytoju).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModuleResponse'
+              examples:
+                created:
+                  summary: Dėstytojas sukuria modulį (tampa jo dėstytoju)
+                  value:
+                    id: 16
+                    name: Mobile Application Development
+                    code: MOB301
+                    description: Android and iOS application development with cross-platform frameworks.
+                    credits: 6
+                    lecturerId: 2
+                    lecturerEmail: lecturer.petraitis@example.test
+                    links:
+                    - rel: self
+                      href: /api/modules/16
+                      method: GET
+                    - rel: students
+                      href: /api/modules/16/students
+                      method: GET
+                    - rel: gradebook
+                      href: /api/modules/16/gradebook
+                      method: GET
+                    - rel: update
+                      href: /api/modules/16
+                      method: PUT
+                    - rel: delete
+                      href: /api/modules/16
+                      method: DELETE
+          headers:
+            Location:
+              description: Sukurto resurso adresas.
+              schema:
+                type: string
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Trūksta pavadinimo, kreditai už ribų.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                invalid:
+                  summary: Trūksta pavadinimo, kreditai už ribų
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Name:
+                      - The Name field is required.
+                      Credits:
+                      - The field Credits must be between 1 and 60.
+                    traceId: 00-3bc621394b9233a903b009d9b9d85119-f8f9cbbdf74f89c8-00
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Tėvas negali kurti modulių.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                parent:
+                  summary: Tėvas negali kurti modulių
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    traceId: 00-3646dbfd235462c414f80d170e0eca62-b06f4b73d16c0e1c-00
+        '409':
+          description: 'Konfliktas su esamais duomenimis. Pvz.: Modulis su tokiu kodu jau yra.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                duplicate-code:
+                  summary: Modulis su tokiu kodu jau yra
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.10
+                    title: Duplicate module code
+                    status: 409
+                    detail: A module with this code already exists.
+                    traceId: 00-d52e28fdf6ca36128101cad8f5bb8191-505e518e8b4c6f58-00
+        '422':
+          description: 'Duomenys teisingo formato, bet pažeidžia verslo taisyklę. Pvz.: Administratorius priskyrė naudotoją, kuris nėra dėstytojas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-a-lecturer:
+                  summary: Administratorius priskyrė naudotoją, kuris nėra dėstytojas
+                  value:
+                    type: https://tools.ietf.org/html/rfc4918#section-11.2
+                    title: Invalid lecturer
+                    status: 422
+                    detail: User 7 does not exist or is not a lecturer.
+                    traceId: 00-a31b0ba62d96691101980186c428927d-7ddf69a4ac1a3b23-00
+  /api/modules/{moduleId}:
+    get:
+      tags:
+      - Moduliai
+      summary: Modulio informacija
+      description: |-
+        **Kas gali kviesti:** Administratorius, dėstytojas, tėvas (jei modulį lanko jo vaikas).
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `ok` | `GET /api/modules/16` | dėstytojas (CS101 modulio) | `200` Modulio informacija su hipermedijos nuorodomis |
+        | `not-found` | `GET /api/modules/9999` | dėstytojas (CS101 modulio) | `404` Modulis neegzistuoja |
+        | `parent-other` | `GET /api/modules/16` | tėvas (vaikai Jonas ir Emilija) | `403` Tėvas: modulis, kuriame nėra jo vaikų |
+      parameters:
+      - name: moduleId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Modulio ID.
+        example: 16
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Modulio informacija su hipermedijos nuorodomis.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModuleResponse'
+              examples:
+                ok:
+                  summary: Modulio informacija su hipermedijos nuorodomis
+                  value:
+                    id: 16
+                    name: Mobile Application Development
+                    code: MOB301
+                    description: Android and iOS application development with cross-platform frameworks.
+                    credits: 6
+                    lecturerId: 2
+                    lecturerEmail: lecturer.petraitis@example.test
+                    links:
+                    - rel: self
+                      href: /api/modules/16
+                      method: GET
+                    - rel: students
+                      href: /api/modules/16/students
+                      method: GET
+                    - rel: gradebook
+                      href: /api/modules/16/gradebook
+                      method: GET
+                    - rel: update
+                      href: /api/modules/16
+                      method: PUT
+                    - rel: delete
+                      href: /api/modules/16
+                      method: DELETE
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Tėvas: modulis, kuriame nėra jo vaikų.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                parent-other:
+                  summary: 'Tėvas: modulis, kuriame nėra jo vaikų'
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: None of your children attend this module.
+                    traceId: 00-6eefa3084e167349d22fa283f1c28c35-c7e0f20bfa85a5c1-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Modulis neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-found:
+                  summary: Modulis neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Module not found
+                    status: 404
+                    detail: Module 9999 does not exist.
+                    traceId: 00-f23e9e82eee98001dbec913a52771565-b769e7246f75cfb6-00
+    put:
+      tags:
+      - Moduliai
+      summary: Modulio redagavimas
+      description: |-
+        **Kas gali kviesti:** Administratorius, modulio dėstytojas.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `updated` | `PUT /api/modules/16` | dėstytojas (CS101 modulio) | `200` Dėstytojas atnaujina savo modulį |
+        | `invalid` | `PUT /api/modules/16` | dėstytojas (CS101 modulio) | `400` Neteisingi duomenys |
+        | `other-lecturer` | `PUT /api/modules/16` | kitas dėstytojas | `403` Kito dėstytojo modulis |
+        | `not-found` | `PUT /api/modules/9999` | dėstytojas (CS101 modulio) | `404` Modulis neegzistuoja |
+        | `duplicate-code` | `PUT /api/modules/16` | dėstytojas (CS101 modulio) | `409` Kodas jau naudojamas kito modulio |
+        | `not-a-lecturer` | `PUT /api/modules/16` | administratorius | `422` Priskiriamas naudotojas nėra dėstytojas |
+      parameters:
+      - name: moduleId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Modulio ID.
+        example: 16
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModuleRequest'
+            examples:
+              updated:
+                summary: Dėstytojas atnaujina savo modulį → 200
+                value:
+                  name: Mobile App Development
+                  code: MOB301
+                  description: Android and iOS application development with cross-platform frameworks.
+                  credits: 5
+              invalid:
+                summary: Neteisingi duomenys → 400
+                value:
+                  name: ''
+                  code: ''
+                  credits: 99
+              other-lecturer:
+                summary: Kito dėstytojo modulis → 403
+                value:
+                  name: Mobile App Development
+                  code: MOB301
+                  description: Android and iOS application development with cross-platform frameworks.
+                  credits: 5
+              not-found:
+                summary: Modulis neegzistuoja → 404
+                value:
+                  name: Mobile App Development
+                  code: MOB301
+                  description: Android and iOS application development with cross-platform frameworks.
+                  credits: 5
+              duplicate-code:
+                summary: Kodas jau naudojamas kito modulio → 409
+                value:
+                  name: Mobile App Development
+                  code: DB201
+                  description: Android and iOS application development with cross-platform frameworks.
+                  credits: 5
+              not-a-lecturer:
+                summary: Priskiriamas naudotojas nėra dėstytojas → 422
+                value:
+                  name: Mobile App Development
+                  code: MOB301
+                  description: Android and iOS application development with cross-platform frameworks.
+                  credits: 5
+                  lecturerId: 7
+        required: true
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Dėstytojas atnaujina savo modulį.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModuleResponse'
+              examples:
+                updated:
+                  summary: Dėstytojas atnaujina savo modulį
+                  value:
+                    id: 16
+                    name: Mobile App Development
+                    code: MOB301
+                    description: Android and iOS application development with cross-platform frameworks.
+                    credits: 5
+                    lecturerId: 2
+                    lecturerEmail: lecturer.petraitis@example.test
+                    links:
+                    - rel: self
+                      href: /api/modules/16
+                      method: GET
+                    - rel: students
+                      href: /api/modules/16/students
+                      method: GET
+                    - rel: gradebook
+                      href: /api/modules/16/gradebook
+                      method: GET
+                    - rel: update
+                      href: /api/modules/16
+                      method: PUT
+                    - rel: delete
+                      href: /api/modules/16
+                      method: DELETE
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Neteisingi duomenys.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                invalid:
+                  summary: Neteisingi duomenys
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Code:
+                      - The Code field is required.
+                      Name:
+                      - The Name field is required.
+                      Credits:
+                      - The field Credits must be between 1 and 60.
+                    traceId: 00-40808a5a5bec3d575782c26fa4f94dae-7c30e923d78e9608-00
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Kito dėstytojo modulis.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                other-lecturer:
+                  summary: Kito dėstytojo modulis
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: Only an admin or the lecturer of module 16 may change it.
+                    traceId: 00-e97b5c7fb1b7967d3b63cb2b33928020-b187a3417e5ea202-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Modulis neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-found:
+                  summary: Modulis neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Module not found
+                    status: 404
+                    detail: Module 9999 does not exist.
+                    traceId: 00-34b531355db30a23de45a448013477f5-6330af553de95f14-00
+        '409':
+          description: 'Konfliktas su esamais duomenimis. Pvz.: Kodas jau naudojamas kito modulio.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                duplicate-code:
+                  summary: Kodas jau naudojamas kito modulio
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.10
+                    title: Duplicate module code
+                    status: 409
+                    detail: A module with this code already exists.
+                    traceId: 00-aa6d997b0a9672d02b1dc36318af62cf-06b051f39ec51407-00
+        '422':
+          description: 'Duomenys teisingo formato, bet pažeidžia verslo taisyklę. Pvz.: Priskiriamas naudotojas nėra dėstytojas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-a-lecturer:
+                  summary: Priskiriamas naudotojas nėra dėstytojas
+                  value:
+                    type: https://tools.ietf.org/html/rfc4918#section-11.2
+                    title: Invalid lecturer
+                    status: 422
+                    detail: User 7 does not exist or is not a lecturer.
+                    traceId: 00-5cc405edbf8ac317a43abfee6914e74d-6420917f0f34479d-00
+    delete:
+      tags:
+      - Moduliai
+      summary: Modulio pašalinimas
+      description: |-
+        **Kas gali kviesti:** Administratorius, modulio dėstytojas.
+
+        Kartu pašalinami modulio studentų įrašai ir pažymiai.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `other-lecturer` | `DELETE /api/modules/16` | kitas dėstytojas | `403` Kito dėstytojo modulis |
+        | `deleted` | `DELETE /api/modules/16` | dėstytojas (CS101 modulio) | `204` Modulis pašalinamas kartu su studentais ir pažymiais |
+        | `not-found` | `DELETE /api/modules/16` | dėstytojas (CS101 modulio) | `404` Modulis jau pašalintas |
+      parameters:
+      - name: moduleId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Modulio ID.
+        example: 16
+      responses:
+        '204':
+          description: 'Sėkmė, atsakymas be turinio. Pvz.: Modulis pašalinamas kartu su studentais ir pažymiais.'
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Kito dėstytojo modulis.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                other-lecturer:
+                  summary: Kito dėstytojo modulis
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: Only an admin or the lecturer of module 16 may delete it.
+                    traceId: 00-936ca586daf5cb84c82784f25370f8af-5006db80f9207574-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Modulis jau pašalintas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-found:
+                  summary: Modulis jau pašalintas
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Module not found
+                    status: 404
+                    detail: Module 16 does not exist.
+                    traceId: 00-2aae81e7e61af9a16d26d24d2bb4ae14-dbd33476482584e0-00
+  /api/modules/{moduleId}/gradebook:
+    get:
+      tags:
+      - Moduliai
+      summary: Modulio studentai ir jų pažymiai
+      description: |-
+        **Kas gali kviesti:** Administratorius, modulio dėstytojas.
+
+        Suvestinis resursas, sudarytas iš kelių esybių (modulis, dėstytojas, studentai, pažymiai) ir apskaičiuotų vidurkių.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `ok` | `GET /api/modules/16/gradebook` | dėstytojas (CS101 modulio) | `200` Modulio studentai su pažymiais ir vidurkiais |
+        | `other-lecturer` | `GET /api/modules/16/gradebook` | kitas dėstytojas | `403` Kito dėstytojo modulis |
+        | `not-found` | `GET /api/modules/9999/gradebook` | dėstytojas (CS101 modulio) | `404` Modulis neegzistuoja |
+      parameters:
+      - name: moduleId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Modulio ID.
+        example: 16
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Modulio studentai su pažymiais ir vidurkiais.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GradebookResponse'
+              examples:
+                ok:
+                  summary: Modulio studentai su pažymiais ir vidurkiais
+                  value:
+                    moduleId: 16
+                    moduleName: Mobile App Development
+                    moduleCode: MOB301
+                    credits: 5
+                    lecturerEmail: lecturer.petraitis@example.test
+                    studentCount: 2
+                    gradeCount: 2
+                    average: 8.5
+                    students:
+                    - studentId: 32
+                      firstName: Karolis
+                      lastName: Rimkus
+                      email: karolis.rimkus@stud.example.test
+                      average: 8.5
+                      grades:
+                      - id: 128
+                        value: 10
+                        date: '2026-11-20T00:00:00'
+                        comment: Laboratorinis darbas Nr. 1 (perlaikyta)
+                      - id: 129
+                        value: 7
+                        date: '2026-12-04T00:00:00'
+                        comment: Kontrolinis darbas
+                      links:
+                      - rel: student
+                        href: /api/modules/16/students/32
+                        method: GET
+                      - rel: grades
+                        href: /api/modules/16/students/32/grades
+                        method: GET
+                      - rel: add-grade
+                        href: /api/modules/16/students/32/grades
+                        method: POST
+                    - studentId: 33
+                      firstName: Gabija
+                      lastName: Stankute
+                      email: gabija.stankute@example.test
+                      average: null
+                      grades: []
+                      links:
+                      - rel: student
+                        href: /api/modules/16/students/33
+                        method: GET
+                      - rel: grades
+                        href: /api/modules/16/students/33/grades
+                        method: GET
+                      - rel: add-grade
+                        href: /api/modules/16/students/33/grades
+                        method: POST
+                    links:
+                    - rel: self
+                      href: /api/modules/16/gradebook
+                      method: GET
+                    - rel: module
+                      href: /api/modules/16
+                      method: GET
+                    - rel: add-student
+                      href: /api/modules/16/students
+                      method: POST
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Kito dėstytojo modulis.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                other-lecturer:
+                  summary: Kito dėstytojo modulis
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: Only an admin or the lecturer of module 16 may view its gradebook.
+                    traceId: 00-dc94e8393d91d25a27789710765929f1-0f825f7b5a85ab59-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Modulis neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-found:
+                  summary: Modulis neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Module not found
+                    status: 404
+                    detail: Module 9999 does not exist.
+                    traceId: 00-9dc4c972e22ba9562ed093f2d60fb9d7-108814f408bd0c6a-00
+  /api/modules/{moduleId}/students:
+    get:
+      tags:
+      - Studentai
+      summary: Modulio studentų sąrašas
+      description: |-
+        **Kas gali kviesti:** Administratorius, modulio dėstytojas, tėvas (mato tik savo vaikus).
+
+        Puslapiuojamas ir filtruojamas sąrašas.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `ok` | `GET /api/modules/16/students` | dėstytojas (CS101 modulio) | `200` Modulio studentai |
+        | `filter` | `GET /api/modules/16/students?lastName=Rim` | dėstytojas (CS101 modulio) | `200` Filtras pagal pavardę |
+        | `bad-page` | `GET /api/modules/16/students?page=0` | dėstytojas (CS101 modulio) | `400` Neteisingas puslapio numeris |
+        | `module-not-found` | `GET /api/modules/9999/students` | dėstytojas (CS101 modulio) | `404` Modulis neegzistuoja |
+        | `parent-other` | `GET /api/modules/16/students` | tėvas (vaikai Jonas ir Emilija) | `403` Tėvas: modulis be jo vaikų |
+      parameters:
+      - name: moduleId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Modulio ID.
+        example: 16
+      - name: page
+        in: query
+        schema:
+          maximum: 2147483647
+          minimum: 1
+          type: integer
+          format: int32
+        description: Puslapio numeris (nuo 1). Numatyta 1.
+      - name: pageSize
+        in: query
+        schema:
+          maximum: 100
+          minimum: 1
+          type: integer
+          format: int32
+        description: Įrašų skaičius puslapyje (1–100). Numatyta 20.
+      - name: firstName
+        in: query
+        schema:
+          maxLength: 100
+          type: string
+        description: Vardas (dalinis sutapimas).
+      - name: lastName
+        in: query
+        schema:
+          maxLength: 100
+          type: string
+        description: Pavardė (dalinis sutapimas).
+      - name: email
+        in: query
+        schema:
+          maxLength: 200
+          type: string
+        description: El. paštas (dalinis sutapimas).
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Modulio studentai; Filtras pagal pavardę.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedResponseOfStudentResponse'
+              examples:
+                ok:
+                  summary: Modulio studentai
+                  value:
+                    items:
+                    - id: 32
+                      firstName: Karolis
+                      lastName: Rimkus
+                      email: karolis.rimkus@example.test
+                      links:
+                      - rel: self
+                        href: /api/modules/16/students/32
+                        method: GET
+                      - rel: module
+                        href: /api/modules/16
+                        method: GET
+                      - rel: grades
+                        href: /api/modules/16/students/32/grades
+                        method: GET
+                      - rel: update
+                        href: /api/modules/16/students/32
+                        method: PUT
+                      - rel: remove-from-module
+                        href: /api/modules/16/students/32
+                        method: DELETE
+                    - id: 33
+                      firstName: Gabija
+                      lastName: Stankute
+                      email: gabija.stankute@example.test
+                      links:
+                      - rel: self
+                        href: /api/modules/16/students/33
+                        method: GET
+                      - rel: module
+                        href: /api/modules/16
+                        method: GET
+                      - rel: grades
+                        href: /api/modules/16/students/33/grades
+                        method: GET
+                      - rel: update
+                        href: /api/modules/16/students/33
+                        method: PUT
+                      - rel: remove-from-module
+                        href: /api/modules/16/students/33
+                        method: DELETE
+                    page: 1
+                    pageSize: 20
+                    totalCount: 2
+                    totalPages: 1
+                    links:
+                    - rel: self
+                      href: /api/modules/16/students?page=1&pageSize=20
+                      method: GET
+                    - rel: create
+                      href: /api/modules/16/students
+                      method: POST
+                filter:
+                  summary: Filtras pagal pavardę
+                  value:
+                    items:
+                    - id: 32
+                      firstName: Karolis
+                      lastName: Rimkus
+                      email: karolis.rimkus@example.test
+                      links:
+                      - rel: self
+                        href: /api/modules/16/students/32
+                        method: GET
+                      - rel: module
+                        href: /api/modules/16
+                        method: GET
+                      - rel: grades
+                        href: /api/modules/16/students/32/grades
+                        method: GET
+                      - rel: update
+                        href: /api/modules/16/students/32
+                        method: PUT
+                      - rel: remove-from-module
+                        href: /api/modules/16/students/32
+                        method: DELETE
+                    page: 1
+                    pageSize: 20
+                    totalCount: 1
+                    totalPages: 1
+                    links:
+                    - rel: self
+                      href: /api/modules/16/students?lastName=Rim&page=1&pageSize=20
+                      method: GET
+                    - rel: create
+                      href: /api/modules/16/students
+                      method: POST
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Neteisingas puslapio numeris.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                bad-page:
+                  summary: Neteisingas puslapio numeris
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Page:
+                      - The field Page must be between 1 and 2147483647.
+                    traceId: 00-d5e25edaff250a7e4d4ba99ca9a972e6-16370fccde582dd7-00
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Tėvas: modulis be jo vaikų.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                parent-other:
+                  summary: 'Tėvas: modulis be jo vaikų'
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: Only an admin or the lecturer of module 16 may do this.
+                    traceId: 00-45fc6230f9da0d89c09c859a0ffe2d6a-ed4806de7ddbeb42-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Modulis neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                module-not-found:
+                  summary: Modulis neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Module not found
+                    status: 404
+                    detail: Module 9999 does not exist.
+                    traceId: 00-53945c553a5ae0da0dda7e3e6556198d-dbfce246cea443f5-00
+    post:
+      tags:
+      - Studentai
+      summary: Studento pridėjimas prie modulio
+      description: |-
+        **Kas gali kviesti:** Administratorius, modulio dėstytojas.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `created` | `POST /api/modules/16/students` | dėstytojas (CS101 modulio) | `201` Studentas pridedamas prie modulio |
+        | `duplicate` | `POST /api/modules/16/students` | dėstytojas (CS101 modulio) | `409` Studentas su tokiu el. paštu modulyje jau yra |
+        | `invalid` | `POST /api/modules/16/students` | dėstytojas (CS101 modulio) | `400` Trūksta vardo, neteisingas el. paštas |
+        | `other-lecturer` | `POST /api/modules/16/students` | kitas dėstytojas | `403` Kito dėstytojo modulis |
+        | `module-not-found` | `POST /api/modules/9999/students` | dėstytojas (CS101 modulio) | `404` Modulis neegzistuoja |
+      parameters:
+      - name: moduleId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Modulio ID.
+        example: 16
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentRequest'
+            examples:
+              created:
+                summary: Studentas pridedamas prie modulio → 201
+                value:
+                  firstName: Karolis
+                  lastName: Rimkus
+                  email: karolis.rimkus@example.test
+              duplicate:
+                summary: Studentas su tokiu el. paštu modulyje jau yra → 409
+                value:
+                  firstName: Karolis
+                  lastName: Rimkus
+                  email: karolis.rimkus@example.test
+              invalid:
+                summary: Trūksta vardo, neteisingas el. paštas → 400
+                value:
+                  firstName: ''
+                  lastName: Rimkus
+                  email: x
+              other-lecturer:
+                summary: Kito dėstytojo modulis → 403
+                value:
+                  firstName: Karolis
+                  lastName: Rimkus
+                  email: karolis.rimkus@example.test
+              module-not-found:
+                summary: Modulis neegzistuoja → 404
+                value:
+                  firstName: Karolis
+                  lastName: Rimkus
+                  email: karolis.rimkus@example.test
+        required: true
+      responses:
+        '201':
+          description: 'Resursas sukurtas (antraštėje `Location` – jo adresas). Pvz.: Studentas pridedamas prie modulio.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentResponse'
+              examples:
+                created:
+                  summary: Studentas pridedamas prie modulio
+                  value:
+                    id: 32
+                    firstName: Karolis
+                    lastName: Rimkus
+                    email: karolis.rimkus@example.test
+                    links:
+                    - rel: self
+                      href: /api/modules/16/students/32
+                      method: GET
+                    - rel: module
+                      href: /api/modules/16
+                      method: GET
+                    - rel: grades
+                      href: /api/modules/16/students/32/grades
+                      method: GET
+                    - rel: update
+                      href: /api/modules/16/students/32
+                      method: PUT
+                    - rel: remove-from-module
+                      href: /api/modules/16/students/32
+                      method: DELETE
+          headers:
+            Location:
+              description: Sukurto resurso adresas.
+              schema:
+                type: string
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Trūksta vardo, neteisingas el. paštas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                invalid:
+                  summary: Trūksta vardo, neteisingas el. paštas
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Email:
+                      - The Email field is not a valid e-mail address.
+                      FirstName:
+                      - The FirstName field is required.
+                    traceId: 00-7a5e281409bb7b2f8c2cee21c2a7902f-2e4147d3dbb3efa5-00
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Kito dėstytojo modulis.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                other-lecturer:
+                  summary: Kito dėstytojo modulis
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: Only an admin or the lecturer of module 16 may do this.
+                    traceId: 00-27cefe802b5bee57bae01458ffcd8103-4dd18ff724e6cc92-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Modulis neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                module-not-found:
+                  summary: Modulis neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Module not found
+                    status: 404
+                    detail: Module 9999 does not exist.
+                    traceId: 00-f1aee89a3f6f3c4064bc874c5b7079e0-2ebfb335a95456fb-00
+        '409':
+          description: 'Konfliktas su esamais duomenimis. Pvz.: Studentas su tokiu el. paštu modulyje jau yra.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                duplicate:
+                  summary: Studentas su tokiu el. paštu modulyje jau yra
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.10
+                    title: Student already enrolled
+                    status: 409
+                    detail: Student 32 is already enrolled in module 16.
+                    traceId: 00-d9a64b0afbe985747c7260994a8a02e5-a3307d2c4d63da5f-00
+  /api/modules/{moduleId}/students/{studentId}:
+    get:
+      tags:
+      - Studentai
+      summary: Studento informacija
+      description: |-
+        **Kas gali kviesti:** Administratorius, modulio dėstytojas, studento tėvas.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `ok` | `GET /api/modules/16/students/32` | dėstytojas (CS101 modulio) | `200` Studento informacija |
+        | `not-found` | `GET /api/modules/16/students/9999` | dėstytojas (CS101 modulio) | `404` Studentas nepriklauso moduliui arba neegzistuoja |
+        | `parent-other` | `GET /api/modules/16/students/32` | tėvas (vaikai Jonas ir Emilija) | `403` Tėvas: ne jo vaikas |
+      parameters:
+      - name: moduleId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Modulio ID.
+        example: 16
+      - name: studentId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Tik šio studento moduliai (tėvui – tik savo vaiko).
+        example: 32
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Studento informacija.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentResponse'
+              examples:
+                ok:
+                  summary: Studento informacija
+                  value:
+                    id: 32
+                    firstName: Karolis
+                    lastName: Rimkus
+                    email: karolis.rimkus@example.test
+                    links:
+                    - rel: self
+                      href: /api/modules/16/students/32
+                      method: GET
+                    - rel: module
+                      href: /api/modules/16
+                      method: GET
+                    - rel: grades
+                      href: /api/modules/16/students/32/grades
+                      method: GET
+                    - rel: update
+                      href: /api/modules/16/students/32
+                      method: PUT
+                    - rel: remove-from-module
+                      href: /api/modules/16/students/32
+                      method: DELETE
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Tėvas: ne jo vaikas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                parent-other:
+                  summary: 'Tėvas: ne jo vaikas'
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: You may only view your own children.
+                    traceId: 00-9083699d65bec038fdc539cd29bcfd1b-87d62d73cd46ceb8-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Studentas nepriklauso moduliui arba neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-found:
+                  summary: Studentas nepriklauso moduliui arba neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Student not found in module
+                    status: 404
+                    detail: Student 9999 is not enrolled in module 16.
+                    traceId: 00-eadfa8251bac62f0454811ed5bab3d1e-df9e0ca5e9f3521e-00
+    put:
+      tags:
+      - Studentai
+      summary: Studento redagavimas
+      description: |-
+        **Kas gali kviesti:** Administratorius, modulio dėstytojas.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `updated` | `PUT /api/modules/16/students/32` | dėstytojas (CS101 modulio) | `200` Studento duomenys atnaujinami |
+        | `invalid` | `PUT /api/modules/16/students/32` | dėstytojas (CS101 modulio) | `400` Neteisingi duomenys |
+        | `duplicate` | `PUT /api/modules/16/students/32` | dėstytojas (CS101 modulio) | `409` El. paštas jau naudojamas kito modulio studento |
+        | `other-lecturer` | `PUT /api/modules/16/students/32` | kitas dėstytojas | `403` Kito dėstytojo modulis |
+        | `not-found` | `PUT /api/modules/16/students/9999` | dėstytojas (CS101 modulio) | `404` Studentas neegzistuoja |
+      parameters:
+      - name: moduleId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Modulio ID.
+        example: 16
+      - name: studentId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Tik šio studento moduliai (tėvui – tik savo vaiko).
+        example: 32
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentRequest'
+            examples:
+              updated:
+                summary: Studento duomenys atnaujinami → 200
+                value:
+                  firstName: Karolis
+                  lastName: Rimkus
+                  email: karolis.rimkus@stud.example.test
+              invalid:
+                summary: Neteisingi duomenys → 400
+                value:
+                  firstName: ''
+                  lastName: ''
+                  email: ''
+              duplicate:
+                summary: El. paštas jau naudojamas kito modulio studento → 409
+                value:
+                  firstName: Karolis
+                  lastName: Rimkus
+                  email: gabija.stankute@example.test
+              other-lecturer:
+                summary: Kito dėstytojo modulis → 403
+                value:
+                  firstName: Karolis
+                  lastName: Rimkus
+                  email: karolis.rimkus@stud.example.test
+              not-found:
+                summary: Studentas neegzistuoja → 404
+                value:
+                  firstName: Karolis
+                  lastName: Rimkus
+                  email: karolis.rimkus@stud.example.test
+        required: true
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Studento duomenys atnaujinami.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentResponse'
+              examples:
+                updated:
+                  summary: Studento duomenys atnaujinami
+                  value:
+                    id: 32
+                    firstName: Karolis
+                    lastName: Rimkus
+                    email: karolis.rimkus@stud.example.test
+                    links:
+                    - rel: self
+                      href: /api/modules/16/students/32
+                      method: GET
+                    - rel: module
+                      href: /api/modules/16
+                      method: GET
+                    - rel: grades
+                      href: /api/modules/16/students/32/grades
+                      method: GET
+                    - rel: update
+                      href: /api/modules/16/students/32
+                      method: PUT
+                    - rel: remove-from-module
+                      href: /api/modules/16/students/32
+                      method: DELETE
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Neteisingi duomenys.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                invalid:
+                  summary: Neteisingi duomenys
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Email:
+                      - The Email field is required.
+                      - The Email field is not a valid e-mail address.
+                      LastName:
+                      - The LastName field is required.
+                      FirstName:
+                      - The FirstName field is required.
+                    traceId: 00-46627bfb419acc2bb8865ae8888ab6da-4cce4b1e8d556620-00
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Kito dėstytojo modulis.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                other-lecturer:
+                  summary: Kito dėstytojo modulis
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: Only an admin or the lecturer of module 16 may do this.
+                    traceId: 00-26051b2ea734e65d7500a6508f4d5597-478d5526e058c766-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Studentas neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-found:
+                  summary: Studentas neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Student not found in module
+                    status: 404
+                    detail: Student 9999 is not enrolled in module 16.
+                    traceId: 00-4979b9726aa2c5826c5fe1d0599af62a-9a7fbc16770f34ee-00
+        '409':
+          description: 'Konfliktas su esamais duomenimis. Pvz.: El. paštas jau naudojamas kito modulio studento.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                duplicate:
+                  summary: El. paštas jau naudojamas kito modulio studento
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.10
+                    title: Duplicate e-mail
+                    status: 409
+                    detail: Another student already uses this e-mail.
+                    traceId: 00-d62242b4ff2fbb1d2d497b16abf7910f-25eb2422b7bb2141-00
+    delete:
+      tags:
+      - Studentai
+      summary: Studento pašalinimas iš modulio
+      description: |-
+        **Kas gali kviesti:** Administratorius, modulio dėstytojas.
+
+        Kartu pašalinami studento pažymiai tame modulyje.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `other-lecturer` | `DELETE /api/modules/16/students/32` | kitas dėstytojas | `403` Kito dėstytojo modulis |
+        | `deleted` | `DELETE /api/modules/16/students/32` | dėstytojas (CS101 modulio) | `204` Studentas pašalinamas iš modulio kartu su jo pažymiais |
+        | `not-found` | `DELETE /api/modules/16/students/32` | dėstytojas (CS101 modulio) | `404` Studentas jau pašalintas |
+      parameters:
+      - name: moduleId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Modulio ID.
+        example: 16
+      - name: studentId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Tik šio studento moduliai (tėvui – tik savo vaiko).
+        example: 32
+      responses:
+        '204':
+          description: 'Sėkmė, atsakymas be turinio. Pvz.: Studentas pašalinamas iš modulio kartu su jo pažymiais.'
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Kito dėstytojo modulis.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                other-lecturer:
+                  summary: Kito dėstytojo modulis
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: Only an admin or the lecturer of module 16 may do this.
+                    traceId: 00-1afd9851a4665028e39b0afdbe74fc26-7d60578e6fb8b6b9-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Studentas jau pašalintas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-found:
+                  summary: Studentas jau pašalintas
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Student not found in module
+                    status: 404
+                    detail: Student 32 is not enrolled in module 16.
+                    traceId: 00-46a26142185c15f41ae530f31ae83bfb-019f3c99ea2df436-00
+  /api/students/{studentId}/summary:
+    get:
+      tags:
+      - Suvestinės
+      summary: Studento pažymių suvestinė
+      description: |-
+        **Kas gali kviesti:** Administratorius, studento tėvas.
+
+        Suvestinis resursas: studento visų modulių pažymių skaičius ir vidurkiai.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `ok` | `GET /api/students/1/summary` | tėvas (vaikai Jonas ir Emilija) | `200` Vaiko pažymių suvestinė pagal modulius |
+        | `other-child` | `GET /api/students/2/summary` | tėvas (vaikai Jonas ir Emilija) | `403` Tėvas: ne jo vaikas |
+        | `lecturer` | `GET /api/students/1/summary` | dėstytojas (CS101 modulio) | `403` Dėstytojui suvestinė neprieinama |
+        | `not-found` | `GET /api/students/9999/summary` | administratorius | `404` Studentas neegzistuoja |
+      parameters:
+      - name: studentId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Tik šio studento moduliai (tėvui – tik savo vaiko).
+        example: 1
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Vaiko pažymių suvestinė pagal modulius.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentSummaryResponse'
+              examples:
+                ok:
+                  summary: Vaiko pažymių suvestinė pagal modulius
+                  value:
+                    studentId: 1
+                    firstName: Jonas
+                    lastName: Kazlauskas
+                    email: jonas@example.test
+                    moduleCount: 2
+                    gradeCount: 3
+                    average: 9.33
+                    creditWeightedAverage: 9.27
+                    modules:
+                    - moduleId: 1
+                      code: CS101
+                      name: Programming Fundamentals
+                      credits: 6
+                      lecturerEmail: lecturer.petraitis@example.test
+                      gradeCount: 2
+                      average: 9.5
+                      lastGrade:
+                        id: 14
+                        value: 10
+                        date: '2026-11-24T09:00:00'
+                        comment: Programming assignment
+                      links:
+                      - rel: module
+                        href: /api/modules/1
+                        method: GET
+                      - rel: grades
+                        href: /api/modules/1/students/1/grades
+                        method: GET
+                    - moduleId: 3
+                      code: WEB301
+                      name: Web Application Development
+                      credits: 5
+                      lecturerEmail: lecturer.kairys@example.test
+                      gradeCount: 1
+                      average: 9
+                      lastGrade:
+                        id: 100
+                        value: 9
+                        date: '2026-11-13T13:00:00'
+                        comment: Web fundamentals quiz
+                      links:
+                      - rel: module
+                        href: /api/modules/3
+                        method: GET
+                      - rel: grades
+                        href: /api/modules/3/students/1/grades
+                        method: GET
+                    links:
+                    - rel: self
+                      href: /api/students/1/summary
+                      method: GET
+                    - rel: modules
+                      href: /api/modules?studentId=1
+                      method: GET
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Tėvas: ne jo vaikas; Dėstytojui suvestinė neprieinama.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                other-child:
+                  summary: 'Tėvas: ne jo vaikas'
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    detail: You may only view the summary of your own children.
+                    traceId: 00-60fe256836ed4f4c5ebf17f02c7c48d2-3c3ba3e29886393d-00
+                lecturer:
+                  summary: Dėstytojui suvestinė neprieinama
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    traceId: 00-dc613972c6f7b90e94f861ca65352c65-f8e20ced2933bee5-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Studentas neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-found:
+                  summary: Studentas neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Student not found
+                    status: 404
+                    detail: Student 9999 does not exist.
+                    traceId: 00-d6c4f1131f8a123a43f9d1291ee68492-99d8967429b15b43-00
+  /api/users:
+    get:
+      tags:
+      - Naudotojai
+      summary: Naudotojų sąrašas
+      description: |-
+        **Kas gali kviesti:** Administratorius.
+
+        Galima filtruoti pagal rolę (`role`).
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `parents` | `GET /api/users?role=Parent` | administratorius | `200` Visi tėvai |
+        | `lecturer` | `GET /api/users` | dėstytojas (CS101 modulio) | `403` Ne administratorius |
+        | `no-token` | `GET /api/users` | be žetono | `401` Užklausa be žetono |
+      parameters:
+      - name: role
+        in: query
+        schema:
+          type: string
+        description: 'Rolė: Admin, Lecturer arba Parent.'
+        example: Parent
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Visi tėvai.'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserResponse'
+              examples:
+                parents:
+                  summary: Visi tėvai
+                  value:
+                  - id: 7
+                    email: andrius.kazlauskas@example.test
+                    role: Parent
+                    createdAt: '2026-12-16T15:43:04.97479'
+                    twoFactorEnabled: false
+                    children:
+                    - id: 6
+                      firstName: Emilija
+                      lastName: Kazlauskiene
+                      email: emilija@example.test
+                      links:
+                      - rel: summary
+                        href: /api/students/6/summary
+                        method: GET
+                      - rel: modules
+                        href: /api/modules?studentId=6
+                        method: GET
+                    - id: 1
+                      firstName: Jonas
+                      lastName: Kazlauskas
+                      email: jonas@example.test
+                      links:
+                      - rel: summary
+                        href: /api/students/1/summary
+                        method: GET
+                      - rel: modules
+                        href: /api/modules?studentId=1
+                        method: GET
+                  - id: 8
+                    email: rasa.petrauskiene@example.test
+                    role: Parent
+                    createdAt: '2026-12-16T15:43:05.287566'
+                    twoFactorEnabled: false
+                    children:
+                    - id: 2
+                      firstName: Ieva
+                      lastName: Petrauskiene
+                      email: ieva@example.test
+                      links:
+                      - rel: summary
+                        href: /api/students/2/summary
+                        method: GET
+                      - rel: modules
+                        href: /api/modules?studentId=2
+                        method: GET
+                  - id: 9
+                    email: vida.jankauskiene@example.test
+                    role: Parent
+                    createdAt: '2026-12-16T15:43:05.476193'
+                    twoFactorEnabled: false
+                    children:
+                    - id: 3
+                      firstName: Mantas
+                      lastName: Jankauskas
+                      email: mantas@example.test
+                      links:
+                      - rel: summary
+                        href: /api/students/3/summary
+                        method: GET
+                      - rel: modules
+                        href: /api/modules?studentId=3
+                        method: GET
+                  - id: 10
+                    email: laima.vaitkiene@example.test
+                    role: Parent
+                    createdAt: '2026-12-16T15:43:05.614157'
+                    twoFactorEnabled: false
+                    children:
+                    - id: 4
+                      firstName: Greta
+                      lastName: Vaitkute
+                      email: greta@example.test
+                      links:
+                      - rel: summary
+                        href: /api/students/4/summary
+                        method: GET
+                      - rel: modules
+                        href: /api/modules?studentId=4
+                        method: GET
+                  - id: 11
+                    email: dalia.balciuniene@example.test
+                    role: Parent
+                    createdAt: '2026-12-16T15:43:05.741433'
+                    twoFactorEnabled: false
+                    children:
+                    - id: 5
+                      firstName: Tomas
+                      lastName: Balciunas
+                      email: tomas@example.test
+                      links:
+                      - rel: summary
+                        href: /api/students/5/summary
+                        method: GET
+                      - rel: modules
+                        href: /api/modules?studentId=5
+                        method: GET
+                  - id: 12
+                    email: ona.naujiene@example.test
+                    role: Parent
+                    createdAt: '2026-12-16T15:43:08.673434'
+                    twoFactorEnabled: true
+                    children: []
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas. Pvz.: Užklausa be žetono.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                no-token:
+                  summary: Užklausa be žetono
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.2
+                    title: Unauthorized
+                    status: 401
+                    traceId: 00-75ea5239e7e5a32bd087e3582c816553-2d194a9a3af36249-00
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Ne administratorius.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                lecturer:
+                  summary: Ne administratorius
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    traceId: 00-92690151c6920a9203416af776e1e9da-cf5c2342191b8647-00
+  /api/users/{userId}/role:
+    put:
+      tags:
+      - Naudotojai
+      summary: Naudotojo rolės keitimas
+      description: |-
+        **Kas gali kviesti:** Administratorius.
+
+        Galimos rolės: `Admin`, `Lecturer`, `Parent`. Pakeitus rolę, naudotojo sesijos atšaukiamos, kad nauja rolė įsigaliotų iškart.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `changed` | `PUT /api/users/12/role` | administratorius | `204` Naudotojas paskiriamas dėstytoju; jo sesijos atšaukiamos |
+        | `invalid-role` | `PUT /api/users/12/role` | administratorius | `422` Tokios rolės nėra |
+        | `missing` | `PUT /api/users/12/role` | administratorius | `400` Trūksta rolės |
+        | `not-found` | `PUT /api/users/9999/role` | administratorius | `404` Naudotojas neegzistuoja |
+        | `lecturer` | `PUT /api/users/12/role` | dėstytojas (CS101 modulio) | `403` Ne administratorius |
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Naudotojo ID.
+        example: 12
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeRoleRequest'
+            examples:
+              changed:
+                summary: Naudotojas paskiriamas dėstytoju; jo sesijos atšaukiamos → 204
+                value:
+                  role: Lecturer
+              invalid-role:
+                summary: Tokios rolės nėra → 422
+                value:
+                  role: Superuser
+              missing:
+                summary: Trūksta rolės → 400
+                value: {}
+              not-found:
+                summary: Naudotojas neegzistuoja → 404
+                value:
+                  role: Lecturer
+              lecturer:
+                summary: Ne administratorius → 403
+                value:
+                  role: Admin
+        required: true
+      responses:
+        '204':
+          description: 'Sėkmė, atsakymas be turinio. Pvz.: Naudotojas paskiriamas dėstytoju; jo sesijos atšaukiamos.'
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Trūksta rolės.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                missing:
+                  summary: Trūksta rolės
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Role:
+                      - The Role field is required.
+                    traceId: 00-a06a18ce8c86232d25da0103d1f59635-e60ad81b37f4c7cc-00
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Ne administratorius.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                lecturer:
+                  summary: Ne administratorius
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    traceId: 00-ca9b42f0b4adfcac74de29e64f4117f7-0c4233ac682e9342-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Naudotojas neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-found:
+                  summary: Naudotojas neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: User not found
+                    status: 404
+                    detail: User 9999 does not exist.
+                    traceId: 00-752aaefa0aafd47854a517672148f7b6-b0967131d3275d93-00
+        '422':
+          description: 'Duomenys teisingo formato, bet pažeidžia verslo taisyklę. Pvz.: Tokios rolės nėra.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                invalid-role:
+                  summary: Tokios rolės nėra
+                  value:
+                    type: https://tools.ietf.org/html/rfc4918#section-11.2
+                    title: Unknown role
+                    status: 422
+                    detail: 'Role must be one of: Admin, Lecturer, Parent.'
+                    traceId: 00-ac60310fd472a61a44672407b3c6cce5-555973c5ef85adc9-00
+  /api/users/{userId}/two-factor:
+    delete:
+      tags:
+      - Naudotojai
+      summary: Naudotojo 2FA išjungimas
+      description: |-
+        **Kas gali kviesti:** Administratorius.
+
+        Naudojama, kai naudotojas prarado telefoną. Naudotojo sesijos atšaukiamos.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `reset` | `DELETE /api/users/12/two-factor` | administratorius | `204` Administratorius išjungia naudotojo 2FA (pvz., praradus telefoną); naudotojo sesijos atšaukiamos |
+        | `not-found` | `DELETE /api/users/9999/two-factor` | administratorius | `404` Naudotojas neegzistuoja |
+        | `lecturer` | `DELETE /api/users/12/two-factor` | dėstytojas (CS101 modulio) | `403` Ne administratorius |
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Naudotojo ID.
+        example: 12
+      responses:
+        '204':
+          description: 'Sėkmė, atsakymas be turinio. Pvz.: Administratorius išjungia naudotojo 2FA (pvz., praradus telefoną); naudotojo sesijos
+            atšaukiamos.'
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Ne administratorius.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                lecturer:
+                  summary: Ne administratorius
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    traceId: 00-196a8bffb9112ac0f6f4a00ff764ea91-de7710bfdd53fff4-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Naudotojas neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-found:
+                  summary: Naudotojas neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: User not found
+                    status: 404
+                    detail: User 9999 does not exist.
+                    traceId: 00-ef2966c646e41d2e24024416d6d15004-a8e61874bd7e271c-00
+  /api/users/{userId}/children:
+    get:
+      tags:
+      - Naudotojai
+      summary: Tėvo vaikai
+      description: |-
+        **Kas gali kviesti:** Administratorius.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `ok` | `GET /api/users/7/children` | administratorius | `200` Tėvo vaikai |
+        | `not-found` | `GET /api/users/9999/children` | administratorius | `404` Naudotojas neegzistuoja |
+        | `parent` | `GET /api/users/7/children` | tėvas (vaikai Jonas ir Emilija) | `403` Ne administratorius |
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Naudotojo ID.
+        example: 7
+      responses:
+        '200':
+          description: 'Sėkmė. Pvz.: Tėvo vaikai.'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChildResponse'
+              examples:
+                ok:
+                  summary: Tėvo vaikai
+                  value:
+                  - id: 6
+                    firstName: Emilija
+                    lastName: Kazlauskiene
+                    email: emilija@example.test
+                    links:
+                    - rel: summary
+                      href: /api/students/6/summary
+                      method: GET
+                    - rel: modules
+                      href: /api/modules?studentId=6
+                      method: GET
+                  - id: 1
+                    firstName: Jonas
+                    lastName: Kazlauskas
+                    email: jonas@example.test
+                    links:
+                    - rel: summary
+                      href: /api/students/1/summary
+                      method: GET
+                    - rel: modules
+                      href: /api/modules?studentId=1
+                      method: GET
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Ne administratorius.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                parent:
+                  summary: Ne administratorius
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    traceId: 00-4bc12a20f11d56099551e5c80c9023f0-63d6ee333fe83c33-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Naudotojas neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-found:
+                  summary: Naudotojas neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: User not found
+                    status: 404
+                    detail: User 9999 does not exist.
+                    traceId: 00-459be94d306c5d0ffda03027dd62871f-5d94f2f11584fae5-00
+    post:
+      tags:
+      - Naudotojai
+      summary: Tėvo susiejimas su vaiku
+      description: |-
+        **Kas gali kviesti:** Administratorius.
+
+        Tik administratorius gali susieti tėvą su studentu, todėl tėvas negali pamatyti svetimo vaiko duomenų.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `linked` | `POST /api/users/12/children` | administratorius | `201` Studentas susiejamas su tėvu |
+        | `duplicate` | `POST /api/users/12/children` | administratorius | `409` Jau susieta |
+        | `not-a-parent` | `POST /api/users/2/children` | administratorius | `422` Naudotojas nėra tėvas |
+        | `student-not-found` | `POST /api/users/12/children` | administratorius | `422` Nurodytas studentas neegzistuoja |
+        | `missing` | `POST /api/users/12/children` | administratorius | `400` Trūksta studentId |
+        | `parent` | `POST /api/users/7/children` | tėvas (vaikai Jonas ir Emilija) | `403` Tėvas negali pats susieti vaiko |
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Naudotojo ID.
+        example: 12
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkChildRequest'
+            examples:
+              linked:
+                summary: Studentas susiejamas su tėvu → 201
+                value:
+                  studentId: 32
+              duplicate:
+                summary: Jau susieta → 409
+                value:
+                  studentId: 32
+              not-a-parent:
+                summary: Naudotojas nėra tėvas → 422
+                value:
+                  studentId: 32
+              student-not-found:
+                summary: Nurodytas studentas neegzistuoja → 422
+                value:
+                  studentId: 9999
+              missing:
+                summary: Trūksta studentId → 400
+                value: {}
+              parent:
+                summary: Tėvas negali pats susieti vaiko → 403
+                value:
+                  studentId: 32
+        required: true
+      responses:
+        '201':
+          description: 'Resursas sukurtas (antraštėje `Location` – jo adresas). Pvz.: Studentas susiejamas su tėvu.'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChildResponse'
+              examples:
+                linked:
+                  summary: Studentas susiejamas su tėvu
+                  value:
+                  - id: 32
+                    firstName: Karolis
+                    lastName: Rimkus
+                    email: karolis.rimkus@stud.example.test
+                    links:
+                    - rel: summary
+                      href: /api/students/32/summary
+                      method: GET
+                    - rel: modules
+                      href: /api/modules?studentId=32
+                      method: GET
+          headers:
+            Location:
+              description: Sukurto resurso adresas.
+              schema:
+                type: string
+        '400':
+          description: 'Neteisinga užklausa (validacijos klaida). Pvz.: Trūksta studentId.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+              examples:
+                missing:
+                  summary: Trūksta studentId
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      StudentId:
+                      - The StudentId field is required.
+                    traceId: 00-6e489734560b1f7bb777da553d24d819-28d394b03179ba76-00
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Tėvas negali pats susieti vaiko.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                parent:
+                  summary: Tėvas negali pats susieti vaiko
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    traceId: 00-7f46e1d68d415a1501fc652684d6c53b-5f8d88aee8c30dd7-00
+        '404':
+          description: Resursas nerastas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: 'Konfliktas su esamais duomenimis. Pvz.: Jau susieta.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                duplicate:
+                  summary: Jau susieta
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.10
+                    title: Already linked
+                    status: 409
+                    detail: Student 32 is already linked to user 12.
+                    traceId: 00-04f4944ea82375143ffcad445e0b590e-2f9a8a1e3ec36af0-00
+        '422':
+          description: 'Duomenys teisingo formato, bet pažeidžia verslo taisyklę. Pvz.: Naudotojas nėra tėvas; Nurodytas studentas neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-a-parent:
+                  summary: Naudotojas nėra tėvas
+                  value:
+                    type: https://tools.ietf.org/html/rfc4918#section-11.2
+                    title: Not a parent
+                    status: 422
+                    detail: User 2 does not have the Parent role.
+                    traceId: 00-c8ed20999b33c11bba59d89d2449581d-c0ea3fe6f0755204-00
+                student-not-found:
+                  summary: Nurodytas studentas neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc4918#section-11.2
+                    title: Student not found
+                    status: 422
+                    detail: Student 9999 does not exist.
+                    traceId: 00-9aaa43c8dcfd83d9f382e1cfce049c41-579e1f46099161b4-00
+  /api/users/{userId}/children/{studentId}:
+    delete:
+      tags:
+      - Naudotojai
+      summary: Tėvo ir vaiko susiejimo panaikinimas
+      description: |-
+        **Kas gali kviesti:** Administratorius.
+
+        **Panaudojimo pavyzdžiai** (užklausų ir atsakymų turinys pateiktas `examples` skiltyse tais pačiais pavadinimais):
+
+        | Pavyzdys | Užklausa | Kas kviečia | Atsakymas |
+        |---|---|---|---|
+        | `unlinked` | `DELETE /api/users/12/children/32` | administratorius | `204` Susiejimas panaikinamas |
+        | `not-linked` | `DELETE /api/users/12/children/32` | administratorius | `404` Toks susiejimas neegzistuoja |
+        | `parent` | `DELETE /api/users/7/children/1` | tėvas (vaikai Jonas ir Emilija) | `403` Ne administratorius |
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Naudotojo ID.
+        example: 12
+      - name: studentId
+        in: path
+        required: true
+        schema:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type: integer
+          format: int32
+        description: Tik šio studento moduliai (tėvui – tik savo vaiko).
+        example: 32
+      responses:
+        '204':
+          description: 'Sėkmė, atsakymas be turinio. Pvz.: Susiejimas panaikinamas.'
+        '401':
+          description: 'Neautentifikuota: nėra žetono, jis neteisingas, pasibaigęs arba atšauktas.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 'Draudžiama: rolė arba resurso savininkas neleidžia šio veiksmo. Pvz.: Ne administratorius.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                parent:
+                  summary: Ne administratorius
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                    title: Forbidden
+                    status: 403
+                    traceId: 00-04830174df2b8507dec2f92bf2edbd75-76f685803f80afd4-00
+        '404':
+          description: 'Resursas nerastas. Pvz.: Toks susiejimas neegzistuoja.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                not-linked:
+                  summary: Toks susiejimas neegzistuoja
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Link not found
+                    status: 404
+                    detail: Student 32 is not linked to user 12.
+                    traceId: 00-23ef1446d480e9508a377297697c886a-ca324cf1ac1c8e8e-00
+components:
+  schemas:
+    ApiLink:
+      required:
+      - rel
+      - href
+      - method
+      type: object
+      properties:
+        rel:
+          type: string
+        href:
+          type: string
+        method:
+          type: string
+    ChangeRoleRequest:
+      required:
+      - role
+      type: object
+      properties:
+        role:
+          type: string
+    ChildResponse:
+      required:
+      - id
+      - firstName
+      - lastName
+      - email
+      - links
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiLink'
+    GradebookGrade:
+      required:
+      - id
+      - value
+      - date
+      - comment
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+        value:
+          type: integer
+          format: int32
+        date:
+          type: string
+          format: date-time
+        comment:
+          type:
+          - 'null'
+          - string
+    GradebookResponse:
+      required:
+      - moduleId
+      - moduleName
+      - moduleCode
+      - credits
+      - lecturerEmail
+      - studentCount
+      - gradeCount
+      - average
+      - students
+      - links
+      type: object
+      properties:
+        moduleId:
+          type: integer
+          format: int32
+        moduleName:
+          type: string
+        moduleCode:
+          type: string
+        credits:
+          type: integer
+          format: int32
+        lecturerEmail:
+          type:
+          - 'null'
+          - string
+        studentCount:
+          type: integer
+          format: int32
+        gradeCount:
+          type: integer
+          format: int32
+        average:
+          type:
+          - 'null'
+          - number
+          format: double
+        students:
+          type: array
+          items:
+            $ref: '#/components/schemas/GradebookStudent'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiLink'
+    GradebookStudent:
+      required:
+      - studentId
+      - firstName
+      - lastName
+      - email
+      - average
+      - grades
+      - links
+      type: object
+      properties:
+        studentId:
+          type: integer
+          format: int32
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+        average:
+          type:
+          - 'null'
+          - number
+          format: double
+        grades:
+          type: array
+          items:
+            $ref: '#/components/schemas/GradebookGrade'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiLink'
+    GradeRequest:
+      required:
+      - value
+      type: object
+      properties:
+        value:
+          type:
+          - 'null'
+          - integer
+          format: int32
+        date:
+          type:
+          - 'null'
+          - string
+          format: date-time
+        comment:
+          maxLength: 500
+          type:
+          - 'null'
+          - string
+    GradeResponse:
+      required:
+      - id
+      - value
+      - date
+      - comment
+      - moduleId
+      - studentId
+      - createdByUserId
+      - links
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+        value:
+          type: integer
+          format: int32
+        date:
+          type: string
+          format: date-time
+        comment:
+          type:
+          - 'null'
+          - string
+        moduleId:
+          type: integer
+          format: int32
+        studentId:
+          type: integer
+          format: int32
+        createdByUserId:
+          type:
+          - 'null'
+          - integer
+          format: int32
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiLink'
+    LinkChildRequest:
+      required:
+      - studentId
+      type: object
+      properties:
+        studentId:
+          type:
+          - 'null'
+          - integer
+          format: int32
+    LoginRequest:
+      required:
+      - email
+      - password
+      type: object
+      properties:
+        email:
+          maxLength: 200
+          type: string
+        password:
+          maxLength: 100
+          type: string
+    ModuleGradeSummary:
+      required:
+      - moduleId
+      - code
+      - name
+      - credits
+      - lecturerEmail
+      - gradeCount
+      - average
+      - lastGrade
+      - links
+      type: object
+      properties:
+        moduleId:
+          type: integer
+          format: int32
+        code:
+          type: string
+        name:
+          type: string
+        credits:
+          type: integer
+          format: int32
+        lecturerEmail:
+          type:
+          - 'null'
+          - string
+        gradeCount:
+          type: integer
+          format: int32
+        average:
+          type:
+          - 'null'
+          - number
+          format: double
+        lastGrade:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/GradebookGrade'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiLink'
+    ModuleRequest:
+      required:
+      - name
+      - code
+      type: object
+      properties:
+        name:
+          maxLength: 200
+          type: string
+        code:
+          maxLength: 20
+          type: string
+        description:
+          maxLength: 1000
+          type:
+          - 'null'
+          - string
+        credits:
+          maximum: 60
+          minimum: 1
+          type: integer
+          format: int32
+        lecturerId:
+          type:
+          - 'null'
+          - integer
+          format: int32
+    ModuleResponse:
+      required:
+      - id
+      - name
+      - code
+      - description
+      - credits
+      - lecturerId
+      - lecturerEmail
+      - links
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+        name:
+          type: string
+        code:
+          type: string
+        description:
+          type:
+          - 'null'
+          - string
+        credits:
+          type: integer
+          format: int32
+        lecturerId:
+          type:
+          - 'null'
+          - integer
+          format: int32
+        lecturerEmail:
+          type:
+          - 'null'
+          - string
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiLink'
+    PagedResponseOfGradeResponse:
+      required:
+      - items
+      - page
+      - pageSize
+      - totalCount
+      - totalPages
+      - links
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/GradeResponse'
+        page:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        totalCount:
+          type: integer
+          format: int32
+        totalPages:
+          type: integer
+          format: int32
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiLink'
+    PagedResponseOfModuleResponse:
+      required:
+      - items
+      - page
+      - pageSize
+      - totalCount
+      - totalPages
+      - links
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModuleResponse'
+        page:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        totalCount:
+          type: integer
+          format: int32
+        totalPages:
+          type: integer
+          format: int32
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiLink'
+    PagedResponseOfStudentResponse:
+      required:
+      - items
+      - page
+      - pageSize
+      - totalCount
+      - totalPages
+      - links
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentResponse'
+        page:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        totalCount:
+          type: integer
+          format: int32
+        totalPages:
+          type: integer
+          format: int32
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiLink'
+    ProblemDetails:
+      type: object
+      properties:
+        type:
+          type:
+          - 'null'
+          - string
+        title:
+          type:
+          - 'null'
+          - string
+        status:
+          type:
+          - 'null'
+          - integer
+          format: int32
+        detail:
+          type:
+          - 'null'
+          - string
+        instance:
+          type:
+          - 'null'
+          - string
+    RefreshRequest:
+      required:
+      - refreshToken
+      type: object
+      properties:
+        refreshToken:
+          maxLength: 200
+          type: string
+    RegisterRequest:
+      required:
+      - email
+      - password
+      type: object
+      properties:
+        email:
+          maxLength: 200
+          type: string
+        password:
+          maxLength: 100
+          minLength: 8
+          type: string
+    StudentRequest:
+      required:
+      - firstName
+      - lastName
+      - email
+      type: object
+      properties:
+        firstName:
+          maxLength: 100
+          type: string
+        lastName:
+          maxLength: 100
+          type: string
+        email:
+          maxLength: 200
+          type: string
+    StudentResponse:
+      required:
+      - id
+      - firstName
+      - lastName
+      - email
+      - links
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiLink'
+    StudentSummaryResponse:
+      required:
+      - studentId
+      - firstName
+      - lastName
+      - email
+      - moduleCount
+      - gradeCount
+      - average
+      - creditWeightedAverage
+      - modules
+      - links
+      type: object
+      properties:
+        studentId:
+          type: integer
+          format: int32
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+        moduleCount:
+          type: integer
+          format: int32
+        gradeCount:
+          type: integer
+          format: int32
+        average:
+          type:
+          - 'null'
+          - number
+          format: double
+        creditWeightedAverage:
+          type:
+          - 'null'
+          - number
+          format: double
+        modules:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModuleGradeSummary'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiLink'
+    TokenResponse:
+      required:
+      - accessToken
+      - accessTokenExpiresAt
+      - refreshToken
+      - refreshTokenExpiresAt
+      type: object
+      properties:
+        accessToken:
+          type: string
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+        refreshToken:
+          type: string
+        refreshTokenExpiresAt:
+          type: string
+          format: date-time
+        tokenType:
+          type: string
+          default: Bearer
+    TwoFactorCodeRequest:
+      required:
+      - code
+      type: object
+      properties:
+        code:
+          pattern: ^\d{6}$
+          type: string
+    TwoFactorLoginRequest:
+      required:
+      - twoFactorToken
+      - code
+      type: object
+      properties:
+        twoFactorToken:
+          maxLength: 2000
+          type: string
+        code:
+          pattern: ^\d{6}$
+          type: string
+    TwoFactorRequiredResponse:
+      required:
+      - twoFactorToken
+      - expiresAt
+      type: object
+      properties:
+        twoFactorToken:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        requiresTwoFactor:
+          type: boolean
+          default: true
+    TwoFactorSetupResponse:
+      required:
+      - secret
+      - otpAuthUri
+      - qrCodeDataUri
+      type: object
+      properties:
+        secret:
+          type: string
+        otpAuthUri:
+          type: string
+        qrCodeDataUri:
+          type: string
+    UserResponse:
+      required:
+      - id
+      - email
+      - role
+      - createdAt
+      - twoFactorEnabled
+      - children
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+        email:
+          type: string
+        role:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        twoFactorEnabled:
+          type: boolean
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChildResponse'
+    ValidationProblemDetails:
+      description: Validacijos klaida (RFC 9457) su laukų klaidomis.
+      allOf:
+      - $ref: '#/components/schemas/ProblemDetails'
+      - type: object
+        properties:
+          errors:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                type: string
+            description: Lauko pavadinimas → klaidų sąrašas.
+  securitySchemes:
+    Bearer:
+      type: http
+      description: Access token from POST /api/auth/login or /api/auth/refresh.
+      scheme: bearer
+      bearerFormat: JWT
+security:
+- Bearer: []
+tags:
+- name: Sistema
+  description: Serverio būsena.
+- name: Autentifikacija
+  description: Registracija, prisijungimas, žetonai, 2FA.
+- name: Pažymiai
+  description: 'Studento pažymiai modulyje: `/api/modules/{moduleId}/students/{studentId}/grades`.'
+- name: Moduliai
+  description: Hierarchijos viršutinis lygis.
+- name: Studentai
+  description: 'Modulio studentai: `/api/modules/{moduleId}/students`.'
+- name: Suvestinės
+  description: Studento pažymių suvestinė.
+- name: Naudotojai
+  description: 'Administravimas: rolės, tėvų ir vaikų susiejimas, 2FA atstatymas.'

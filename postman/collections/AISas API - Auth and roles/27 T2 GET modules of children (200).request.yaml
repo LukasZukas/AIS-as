@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/modules"
+method: GET
+headers:
+  Authorization: Bearer {{parentToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200", () => pm.response.to.have.status(200));
+      pm.test("No create/update/delete links", () => pm.expect(pm.response.json().items[0].links.map(l => l.rel)).to.not.include("delete"));
+    language: text/javascript
+order: 27000

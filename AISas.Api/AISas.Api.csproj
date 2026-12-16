@@ -4,15 +4,31 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The /// comments become summaries and descriptions in the OpenAPI document. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Not every public type needs a comment (e.g. Program, migrations). -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.12" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.21">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <PackageReference Include="Otp.NET" Version="1.4.1" />
     <PackageReference Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
+    <PackageReference Include="Scalar.AspNetCore" Version="3.5.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- seed.sql is copied next to the app so Seed:DomainData can run it on a fresh database. -->
+    <None Include="..\seed.sql" Link="seed.sql" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Request and response examples for the OpenAPI document, read from inside the assembly. -->
+    <Content Remove="OpenApi\examples.json" />
+    <EmbeddedResource Include="OpenApi\examples.json" LogicalName="AISas.Api.OpenApi.examples.json" />
   </ItemGroup>
 
 </Project>

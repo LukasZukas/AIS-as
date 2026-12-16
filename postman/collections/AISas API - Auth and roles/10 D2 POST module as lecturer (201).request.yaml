@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/modules"
+method: POST
+headers:
+  Authorization: Bearer {{lecturerToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Software Testing",
+      "code": "QA{{$randomInt}}",
+      "description": "Unit, integration and API testing.",
+      "credits": 5
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201", () => pm.response.to.have.status(201));
+      if (pm.response.code < 300) pm.collectionVariables.set("newModuleId", pm.response.json().id);
+      if (pm.response.code < 300) pm.collectionVariables.set("newModuleCode", pm.response.json().code);
+      pm.test("Lecturer owns the new module", () => pm.expect(pm.response.json().lecturerEmail).to.eql("lecturer.petraitis@example.test"));
+    language: text/javascript
+order: 10000

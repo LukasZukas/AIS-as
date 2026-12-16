@@ -5,3 +5,4 @@ variables:
   moduleId: ""
   studentId: ""
   gradeId: ""
+  accessToken: ""

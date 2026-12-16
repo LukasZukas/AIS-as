@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users"
+method: GET
+headers:
+  Authorization: Bearer {{tamperedToken}}
+scripts:
+  - type: beforeRequest
+    code: |-
+      // Change the role in the parent's token to Admin without re-signing it.
+      const [h, p, s] = pm.collectionVariables.get("parentToken").split(".");
+      const b64 = p.replace(/-/g, "+").replace(/_/g, "/");
+      const payload = JSON.parse(atob(b64 + "=".repeat((4 - b64.length % 4) % 4)));
+      payload.role = "Admin";
+      const newP = btoa(JSON.stringify(payload)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      pm.variables.set("tamperedToken", `${h}.${newP}.${s}`);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 401", () => pm.response.to.have.status(401));
+    language: text/javascript
+order: 42000

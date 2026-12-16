@@ -1,0 +1,36 @@
+$kind: http-request
+url: "{{baseUrl}}/api/auth/2fa/enable"
+method: POST
+headers:
+  Authorization: Bearer {{accessToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "{{code}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      // TOTP (RFC 6238), the same algorithm Google Authenticator uses.
+      const CryptoJS = require("crypto-js");
+      function totp(secret, offset) {
+        const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        let bits = "";
+        for (const c of secret.replace(/=+$/, "").toUpperCase()) bits += alphabet.indexOf(c).toString(2).padStart(5, "0");
+        let keyHex = "";
+        for (let i = 0; i + 8 <= bits.length; i += 8) keyHex += parseInt(bits.substr(i, 8), 2).toString(16).padStart(2, "0");
+        const counter = Math.floor(Date.now() / 1000 / 30) + offset;
+        const msgHex = counter.toString(16).padStart(16, "0");
+        const h = CryptoJS.HmacSHA1(CryptoJS.enc.Hex.parse(msgHex), CryptoJS.enc.Hex.parse(keyHex)).toString();
+        const o = parseInt(h.slice(-1), 16);
+        return ((parseInt(h.substr(o * 2, 8), 16) & 0x7fffffff) % 1000000).toString().padStart(6, "0");
+      }
+      pm.variables.set("code", totp(pm.collectionVariables.get("secret"), 0));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 204", () => pm.response.to.have.status(204));
+    language: text/javascript
+order: 5000

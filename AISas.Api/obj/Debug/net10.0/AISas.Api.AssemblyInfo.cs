@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("AISas.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e22046d68ead32d34b6ff66c1cef57a41877b51f")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+06d2e09981d985686474289fb42e301d33c45755")]
 [assembly: System.Reflection.AssemblyProductAttribute("AISas.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("AISas.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

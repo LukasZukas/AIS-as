@@ -2,6 +2,7 @@ $kind: http-request
 url: "{{baseUrl}}/api/modules"
 method: POST
 headers:
+  Authorization: Bearer {{accessToken}}
   Content-Type: application/json
 body:
   type: json

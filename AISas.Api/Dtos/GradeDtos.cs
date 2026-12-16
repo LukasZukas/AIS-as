@@ -21,5 +21,5 @@ public class GradeRequest
 
 /// <summary>A grade as returned by the API.</summary>
 public sealed record GradeResponse(
-    int Id, int Value, DateTime Date, string? Comment, int ModuleId, int StudentId,
+    int Id, int Value, DateTime Date, string? Comment, int ModuleId, int StudentId, int? CreatedByUserId,
     IReadOnlyList<ApiLink> Links);

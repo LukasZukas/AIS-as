@@ -58,6 +58,9 @@ namespace AISas.Api.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
 
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("Date")
                         .HasColumnType("datetime(6)");
 
@@ -68,6 +71,8 @@ namespace AISas.Api.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
 
                     b.HasIndex("EnrollmentId");
 
@@ -94,6 +99,9 @@ namespace AISas.Api.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("varchar(1000)");
 
+                    b.Property<int?>("LecturerId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -104,7 +112,52 @@ namespace AISas.Api.Migrations
                     b.HasIndex("Code")
                         .IsUnique();
 
+                    b.HasIndex("LecturerId");
+
                     b.ToTable("Modules");
+                });
+
+            modelBuilder.Entity("AISas.Api.tables.RefreshToken", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("ReplacedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("RefreshTokens");
                 });
 
             modelBuilder.Entity("AISas.Api.tables.Student", b =>
@@ -138,6 +191,74 @@ namespace AISas.Api.Migrations
                     b.ToTable("Students");
                 });
 
+            modelBuilder.Entity("AISas.Api.tables.StudentParent", b =>
+                {
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ParentUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("StudentId", "ParentUserId");
+
+                    b.HasIndex("ParentUserId");
+
+                    b.ToTable("StudentParents");
+                });
+
+            modelBuilder.Entity("AISas.Api.tables.User", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<bool>("TwoFactorEnabled")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("TwoFactorFailedCount")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("TwoFactorLastUsedStep")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("TwoFactorLockoutEnd")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("TwoFactorSecret")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.ToTable("Users");
+                });
+
             modelBuilder.Entity("AISas.Api.tables.Enrollment", b =>
                 {
                     b.HasOne("AISas.Api.tables.Module", "Module")
@@ -159,13 +280,60 @@ namespace AISas.Api.Migrations
 
             modelBuilder.Entity("AISas.Api.tables.Grade", b =>
                 {
+                    b.HasOne("AISas.Api.tables.User", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("AISas.Api.tables.Enrollment", "Enrollment")
                         .WithMany("Grades")
                         .HasForeignKey("EnrollmentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.Navigation("CreatedByUser");
+
                     b.Navigation("Enrollment");
+                });
+
+            modelBuilder.Entity("AISas.Api.tables.Module", b =>
+                {
+                    b.HasOne("AISas.Api.tables.User", "Lecturer")
+                        .WithMany()
+                        .HasForeignKey("LecturerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Lecturer");
+                });
+
+            modelBuilder.Entity("AISas.Api.tables.RefreshToken", b =>
+                {
+                    b.HasOne("AISas.Api.tables.User", "User")
+                        .WithMany("RefreshTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AISas.Api.tables.StudentParent", b =>
+                {
+                    b.HasOne("AISas.Api.tables.User", "ParentUser")
+                        .WithMany("Children")
+                        .HasForeignKey("ParentUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AISas.Api.tables.Student", "Student")
+                        .WithMany("Parents")
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ParentUser");
+
+                    b.Navigation("Student");
                 });
 
             modelBuilder.Entity("AISas.Api.tables.Enrollment", b =>
@@ -181,6 +349,15 @@ namespace AISas.Api.Migrations
             modelBuilder.Entity("AISas.Api.tables.Student", b =>
                 {
                     b.Navigation("Enrollments");
+
+                    b.Navigation("Parents");
+                });
+
+            modelBuilder.Entity("AISas.Api.tables.User", b =>
+                {
+                    b.Navigation("Children");
+
+                    b.Navigation("RefreshTokens");
                 });
 #pragma warning restore 612, 618
         }

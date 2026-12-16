@@ -3,6 +3,7 @@ name: /api/modules/:moduleId/students/:studentId
 url: "{{baseUrl}}/api/modules/:moduleId/students/:studentId"
 method: GET
 headers:
+  Authorization: Bearer {{accessToken}}
   Accept: text/plain
 pathVariables:
   moduleId: '{{moduleId}}'
@@ -10,3 +11,21 @@ pathVariables:
 settings: {}
 examples: ./.resources/-api-modules-moduleId-students-studentId.resources/examples
 order: 2000
+scripts:
+  - type: beforeRequest
+    code: |-
+      // API requires a JWT since lab 2: log in as admin once and reuse the token.
+      if (!pm.collectionVariables.get("accessToken") || Date.now() > Number(pm.collectionVariables.get("accessTokenExpires") || 0)) {
+        pm.sendRequest({
+          url: pm.collectionVariables.get("baseUrl") + "/api/auth/login",
+          method: "POST",
+          header: { "Content-Type": "application/json" },
+          body: { mode: "raw", raw: JSON.stringify({ email: "admin@example.test", password: "Password123!" }) }
+        }, function (err, res) {
+          if (!err && res.code === 200) {
+            pm.collectionVariables.set("accessToken", res.json().accessToken);
+            pm.collectionVariables.set("accessTokenExpires", String(Date.now() + 14 * 60 * 1000));
+          }
+        });
+      }
+    language: text/javascript

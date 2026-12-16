@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/modules/{{newModuleId}}/students"
+method: POST
+headers:
+  Authorization: Bearer {{otherLecturerToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "firstName": "Ieva",
+      "lastName": "Petrauskiene",
+      "email": "ieva@example.test"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 403", () => pm.response.to.have.status(403));
+    language: text/javascript
+order: 14000

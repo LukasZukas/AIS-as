@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/auth/refresh"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "refreshToken": "{{lecturerRefresh}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200", () => pm.response.to.have.status(200));
+      pm.collectionVariables.set("oldRefresh", pm.collectionVariables.get("lecturerRefresh"));
+      if (pm.response.code < 300) pm.collectionVariables.set("lecturerToken", pm.response.json().accessToken);
+      if (pm.response.code < 300) pm.collectionVariables.set("lecturerRefresh", pm.response.json().refreshToken);
+    language: text/javascript
+order: 51000

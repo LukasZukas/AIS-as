@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/modules"
+method: POST
+headers:
+  Authorization: Bearer {{parentToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Not allowed",
+      "code": "NO101",
+      "credits": 5
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 403", () => pm.response.to.have.status(403));
+    language: text/javascript
+order: 40000

@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/modules/{{cs101Id}}/students/{{childId}}/grades"
+method: POST
+headers:
+  Authorization: Bearer {{parentToken}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "value": 10
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 403", () => pm.response.to.have.status(403));
+    language: text/javascript
+order: 41000

@@ -1,0 +1,21 @@
+$kind: collection
+description: |-
+  Authentication and authorization by use case (Neprisijungęs / Dėstytojas / Tėvas / Admin).
+  Run in order with the Collection Runner. Needs the demo users created on first start in
+  Development (password Password123!) and the data from seed.sql.
+variables:
+  baseUrl: http://localhost:5201
+  password: Password123!
+  adminToken: ""
+  lecturerToken: ""
+  lecturerRefresh: ""
+  oldRefresh: ""
+  otherLecturerToken: ""
+  parentToken: ""
+  parentId: ""
+  childId: ""
+  otherStudentId: ""
+  cs101Id: ""
+  newModuleId: ""
+  newModuleCode: ""
+  gradeId: ""

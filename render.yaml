@@ -1,0 +1,45 @@
+# Render Blueprint: API (Docker) + frontend (static site).
+# MySQL is not offered by Render: create a MySQL database elsewhere (e.g. Aiven free tier)
+# and paste its connection string into ConnectionStrings__Default.
+# Values marked "sync: false" are asked for when the Blueprint is created.
+services:
+  - type: web
+    name: aisas-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./AISas.Api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ConnectionStrings__Default
+        sync: false
+      - key: Jwt__SigningKey
+        generateValue: true
+      - key: TwoFactor__EncryptionKey
+        sync: false # base64 of 32 random bytes: openssl rand -base64 32
+      - key: Cors__AllowedOrigins__0
+        sync: false # e.g. https://aisas-web.onrender.com
+      - key: Seed__DomainData
+        value: "true"
+      - key: Seed__DemoUsers
+        value: "true"
+
+  - type: web
+    name: aisas-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+    envVars:
+      - key: VITE_API_URL
+        sync: false # e.g. https://aisas-api.onrender.com
+      - key: VITE_SHOW_DEMO_ACCOUNTS
+        value: "true"

@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/modules?studentId={{childId}}"
+method: GET
+headers:
+  Authorization: Bearer {{parentToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200", () => pm.response.to.have.status(200));
+      const cs101 = pm.response.json().items.find(m => m.code === "CS101");
+      pm.collectionVariables.set("cs101Id", cs101.id);
+    language: text/javascript
+order: 28000

@@ -1,0 +1,15 @@
+$kind: collection
+description: |-
+  Two-factor authentication (TOTP, Google Authenticator). Run in order with the Collection
+  Runner: the codes are computed in pre-request scripts from the secret returned by setup,
+  exactly as the authenticator app does. To try with a real phone, open the qrCodeDataUri from
+  "03 POST 2fa setup" in a browser, scan it and type the code from the app into the body.
+variables:
+  baseUrl: http://localhost:5201
+  email: ""
+  password: Secret123!
+  accessToken: ""
+  secret: ""
+  twoFactorToken: ""
+  userId: ""
+  adminToken: ""
